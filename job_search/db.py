@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Iterator, Optional
 
-from job_search.models import ApplicationRecord, ApplicationStatus, JobListing, Score
+from job_search.models import Assessment, ApplicationStatus, JobListing, Score
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
@@ -27,7 +27,11 @@ CREATE TABLE IF NOT EXISTS jobs (
     fetched_at TEXT NOT NULL,
     score_total REAL,
     score_breakdown_json TEXT,
-    matched_keywords TEXT
+    matched_keywords TEXT,
+    below_threshold INTEGER DEFAULT 0,
+    assessed INTEGER DEFAULT 0,
+    assessment_json TEXT,
+    recommendation TEXT
 );
 
 CREATE TABLE IF NOT EXISTS applications (
@@ -62,8 +66,14 @@ def connect(db_path: str | Path) -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
-def upsert_job(conn: sqlite3.Connection, job: JobListing, score: Optional[Score] = None) -> bool:
-    """Insert a job if new. Returns True if it was newly inserted."""
+def upsert_job(conn: sqlite3.Connection, job: JobListing, score: Optional[Score] = None,
+               below_threshold: bool = False) -> bool:
+    """Insert a job if new. Returns True if it was newly inserted.
+
+    ``below_threshold`` records listings that scored under the report cutoff
+    instead of discarding them, so the weekly review can reason about what was
+    filtered out and the user can audit the agent's calls.
+    """
     existing = conn.execute("SELECT 1 FROM jobs WHERE job_id = ?", (job.job_id,)).fetchone()
     if existing:
         return False
@@ -83,14 +93,14 @@ def upsert_job(conn: sqlite3.Connection, job: JobListing, score: Optional[Score]
             job_id, source, title, company, url, location_text, remote,
             salary_text, salary_min, salary_max, contract_type,
             description_snippet, posted_date, fetched_at,
-            score_total, score_breakdown_json, matched_keywords
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            score_total, score_breakdown_json, matched_keywords, below_threshold
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             job.job_id, job.source, job.title, job.company, job.url, job.location_text,
             int(job.remote), job.salary_text, job.salary_min, job.salary_max, job.contract_type,
             job.description_snippet, job.posted_date, job.fetched_at,
-            score_total, breakdown_json, matched_keywords,
+            score_total, breakdown_json, matched_keywords, int(below_threshold),
         ),
     )
     conn.execute(
@@ -164,3 +174,38 @@ def get_status_events_since(conn: sqlite3.Connection, since_iso: str) -> list[sq
     return conn.execute(
         "SELECT * FROM status_events WHERE timestamp >= ? ORDER BY timestamp", (since_iso,)
     ).fetchall()
+
+
+def store_assessment(conn: sqlite3.Connection, assessment: Assessment) -> None:
+    import json
+
+    conn.execute(
+        "UPDATE jobs SET assessed = 1, assessment_json = ?, recommendation = ? WHERE job_id = ?",
+        (json.dumps(assessment.to_dict()), assessment.recommendation.value, assessment.job_id),
+    )
+
+
+def get_assessment(conn: sqlite3.Connection, job_id: str) -> Optional[Assessment]:
+    import json
+
+    row = conn.execute("SELECT assessment_json FROM jobs WHERE job_id = ?", (job_id,)).fetchone()
+    if not row or not row["assessment_json"]:
+        return None
+    return Assessment.from_dict(json.loads(row["assessment_json"]))
+
+
+def get_unassessed_jobs(conn: sqlite3.Connection, include_below_threshold: bool = False) -> list[sqlite3.Row]:
+    query = "SELECT * FROM jobs WHERE assessed = 0"
+    if not include_below_threshold:
+        query += " AND below_threshold = 0"
+    return conn.execute(query + " ORDER BY score_total DESC").fetchall()
+
+
+def row_to_job(row: sqlite3.Row) -> JobListing:
+    """Reconstructs a JobListing from a jobs-table row."""
+    return JobListing(
+        source=row["source"], title=row["title"], company=row["company"], url=row["url"],
+        location_text=row["location_text"] or "", remote=bool(row["remote"]),
+        salary_text=row["salary_text"] or "", salary_min=row["salary_min"], salary_max=row["salary_max"],
+        contract_type=row["contract_type"] or "", description_snippet=row["description_snippet"] or "",
+    )

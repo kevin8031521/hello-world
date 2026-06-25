@@ -5,12 +5,12 @@ not auto-submit applications on StepStone/Indeed/LinkedIn.
 """
 from __future__ import annotations
 
-import os
 from datetime import date
 from pathlib import Path
 
 import yaml
 
+from job_search import llm
 from job_search.models import JobListing, Score
 
 TEMPLATE_PATH = Path(__file__).parent / "templates" / "cover_letter_template.md"
@@ -42,35 +42,22 @@ def _template_skills_paragraph(job: JobListing, score: Score, profile: dict) -> 
 def _ai_tailor(job: JobListing, profile: dict) -> tuple[str, str] | None:
     """Optionally uses the candidate's own Anthropic API key to tailor the
     intro/skills paragraphs from the job description and resume summary.
-    Returns None (falls back to the template) if no API key is configured
-    or the call fails for any reason."""
-    api_key = os.environ.get("ANTHROPIC_API_KEY")
-    if not api_key:
-        return None
-    try:
-        import anthropic
-
-        client = anthropic.Anthropic(api_key=api_key)
-        prompt = (
-            "Write two short paragraphs (no greeting, no signature) for a German job application cover "
-            "letter, in the same language as the job description below. First paragraph: why the "
-            "candidate is interested in this specific role/company. Second paragraph: 2-3 concrete "
-            "matching qualifications from the candidate background. Be specific, not generic.\n\n"
-            f"Job title: {job.title}\nCompany: {job.company}\nJob description:\n{job.description_snippet}\n\n"
-            f"Candidate background:\n{profile.get('resume_text', profile.get('summary', ''))}"
-        )
-        response = client.messages.create(
-            model="claude-sonnet-4-6",
-            max_tokens=600,
-            messages=[{"role": "user", "content": prompt}],
-        )
-        text = response.content[0].text.strip()
+    Returns None (falls back to the template) if the API is unavailable or
+    the call fails for any reason."""
+    prompt = (
+        "Write two short paragraphs (no greeting, no signature) for a German job application cover "
+        "letter, in the same language as the job description below. First paragraph: why the "
+        "candidate is interested in this specific role/company. Second paragraph: 2-3 concrete "
+        "matching qualifications from the candidate background. Be specific, not generic.\n\n"
+        f"Job title: {job.title}\nCompany: {job.company}\nJob description:\n{job.description_snippet}\n\n"
+        f"Candidate background:\n{profile.get('resume_text', profile.get('summary', ''))}"
+    )
+    text = llm.complete(prompt, max_tokens=600)
+    if text:
         parts = [p for p in text.split("\n\n") if p.strip()]
         if len(parts) >= 2:
             return parts[0], parts[1]
-        return None
-    except Exception:
-        return None
+    return None
 
 
 def generate_cover_letter(job: JobListing, score: Score, profile: dict, use_ai: bool = False) -> str:

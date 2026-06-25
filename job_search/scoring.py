@@ -41,10 +41,12 @@ def _german_level_score(job: JobListing, candidate_level: str) -> float:
 
 def _contract_type_score(job: JobListing) -> float:
     haystack = f"{job.title} {job.contract_type} {job.description_snippet}".lower()
-    if any(hint in haystack for hint in TEMPORARY_HINTS):
-        return 0.0
+    # Permanent first: "unbefristet" contains the substring "befristet", so a
+    # temporary-first check would misclassify permanent roles.
     if any(hint in haystack for hint in PERMANENT_HINTS):
         return 1.0
+    if any(hint in haystack for hint in TEMPORARY_HINTS):
+        return 0.0
     return 0.5
 
 

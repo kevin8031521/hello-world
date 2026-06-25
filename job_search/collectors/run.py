@@ -14,7 +14,7 @@ from job_search.scoring import score_job, should_exclude
 def collect_and_score(config: Config, conn: sqlite3.Connection) -> dict:
     """Fetches new alert emails, parses/scores/stores listings. Returns run stats."""
     geo_cache = GeoCache()
-    stats = {"emails": 0, "parsed": 0, "excluded": 0, "new": 0, "duplicate": 0}
+    stats = {"emails": 0, "parsed": 0, "excluded": 0, "new": 0, "duplicate": 0, "below_threshold": 0}
 
     raw_emails = fetch_alert_emails(config.email, mark_seen=True)
     stats["emails"] = len(raw_emails)
@@ -32,10 +32,13 @@ def collect_and_score(config: Config, conn: sqlite3.Connection) -> dict:
                 stats["excluded"] += 1
                 continue
             score = score_job(job, config, geo_cache)
-            if score.total < config.scoring.min_score_to_report:
-                stats["excluded"] += 1
-                continue
-            inserted = upsert_job(conn, job, score)
-            stats["new" if inserted else "duplicate"] += 1
+            below = score.total < config.scoring.min_score_to_report
+            inserted = upsert_job(conn, job, score, below_threshold=below)
+            if not inserted:
+                stats["duplicate"] += 1
+            elif below:
+                stats["below_threshold"] += 1
+            else:
+                stats["new"] += 1
 
     return stats

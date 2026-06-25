@@ -5,7 +5,9 @@ import sqlite3
 from collections import Counter
 from datetime import date
 from pathlib import Path
+from typing import Optional
 
+from job_search import llm
 from job_search.config import Config
 from job_search.models import ApplicationStatus
 
@@ -59,17 +61,66 @@ def _suggestions(conn: sqlite3.Connection, funnel: Counter, since_iso: str, conf
     return suggestions
 
 
+def _rejection_examples(conn: sqlite3.Connection, limit: int = 8) -> list[sqlite3.Row]:
+    return conn.execute(
+        """
+        SELECT j.title, j.company, j.matched_keywords, j.score_total
+        FROM jobs j JOIN applications a ON j.job_id = a.job_id
+        WHERE a.status = 'rejected'
+        ORDER BY a.last_updated DESC LIMIT ?
+        """,
+        (limit,),
+    ).fetchall()
+
+
+def _llm_strategy_review(conn: sqlite3.Connection, funnel: Counter,
+                         profile: Optional[dict]) -> Optional[str]:
+    """Asks Claude to review the funnel + resume and suggest concrete improvements."""
+    if not llm.available():
+        return None
+    rejections = _rejection_examples(conn)
+    rejection_text = "\n".join(
+        f"- {r['title']} @ {r['company']} (score {r['score_total']}, matched: {r['matched_keywords']})"
+        for r in rejections
+    ) or "(none recorded yet)"
+    resume = ""
+    if profile:
+        resume = profile.get("resume_text") or profile.get("summary") or ""
+
+    funnel_text = ", ".join(f"{k}: {v}" for k, v in funnel.items()) or "(no applications yet)"
+    prompt = f"""You are reviewing a candidate's job-search performance this week and advising how to improve.
+
+Application funnel (all-time): {funnel_text}
+
+Recently rejected applications:
+{rejection_text}
+
+Candidate resume / summary:
+{resume or "(not provided)"}
+
+Give specific, actionable advice in 4-6 bullet points covering: (1) whether the
+resume/cover-letter is likely the bottleneck vs. targeting vs. interview stage,
+(2) concrete resume edits (skills/keywords/phrasing) to try, (3) whether to
+widen or narrow the search. Be direct and specific to this data, not generic."""
+    return llm.complete(prompt, max_tokens=700)
+
+
 def generate_weekly_report(conn: sqlite3.Connection, config: Config, since_iso: str,
-                             out_dir: str | Path = "data/reports") -> Path:
+                             out_dir: str | Path = "data/reports", *,
+                             profile: Optional[dict] = None, use_llm: bool = True) -> Path:
     new_listings = conn.execute(
-        "SELECT COUNT(*) as c FROM jobs WHERE fetched_at >= ?", (since_iso,)
+        "SELECT COUNT(*) as c FROM jobs WHERE fetched_at >= ? AND below_threshold = 0", (since_iso,)
+    ).fetchone()["c"]
+    filtered_out = conn.execute(
+        "SELECT COUNT(*) as c FROM jobs WHERE fetched_at >= ? AND below_threshold = 1", (since_iso,)
     ).fetchone()["c"]
     funnel = _funnel_counts(conn)
     suggestions = _suggestions(conn, funnel, since_iso, config)
 
     today = date.today().isoformat()
-    lines = [f"# Weekly report - week ending {today}", ""]
-    lines.append(f"New listings collected this week: **{new_listings}**")
+    lines = [f"# Weekly report — week ending {today}", ""]
+    lines.append(f"New matching listings this week: **{new_listings}** "
+                 f"(plus {filtered_out} collected but below the score threshold).")
     lines.append("")
     lines.append("## Application funnel (all-time totals)")
     lines.append("")
@@ -78,10 +129,18 @@ def generate_weekly_report(conn: sqlite3.Connection, config: Config, since_iso: 
     for status in ApplicationStatus:
         lines.append(f"| {status.value} | {funnel.get(status.value, 0)} |")
     lines.append("")
-    lines.append("## Suggestions")
+    lines.append("## Suggestions (rule-based)")
     lines.append("")
     for s in suggestions:
         lines.append(f"- {s}")
+
+    if use_llm:
+        review = _llm_strategy_review(conn, funnel, profile)
+        if review:
+            lines.append("")
+            lines.append("## Strategy & resume review (AI)")
+            lines.append("")
+            lines.append(review)
 
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)

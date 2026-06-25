@@ -72,6 +72,62 @@ class Score:
     matched_keywords: list[str] = field(default_factory=list)
 
 
+class Recommendation(str, Enum):
+    APPLY = "apply"
+    CONSIDER = "consider"
+    SKIP = "skip"
+
+
+@dataclass
+class JobConditions:
+    """Structured employment conditions extracted from a listing."""
+    salary_text: str = ""
+    salary_transparent: bool = False
+    contract_type: str = ""  # "permanent" | "temporary" | "unknown"
+    german_required: str = ""  # e.g. "B2", "C1", "native", "none stated"
+    remote_arrangement: str = ""  # "remote" | "hybrid" | "onsite" | "unknown"
+    working_hours: str = ""  # "full-time" | "part-time" | "shift" | ""
+
+    @staticmethod
+    def from_dict(d: dict) -> "JobConditions":
+        return JobConditions(**{k: v for k, v in d.items() if k in JobConditions.__dataclass_fields__})
+
+
+@dataclass
+class Assessment:
+    """The agent's reasoned judgement about a single job."""
+    job_id: str
+    suitability: float  # 0..100
+    recommendation: Recommendation
+    rationale: str
+    conditions: JobConditions
+    concerns: list[str] = field(default_factory=list)
+    engine: str = "rules"  # "llm" | "rules"
+
+    def to_dict(self) -> dict:
+        return {
+            "job_id": self.job_id,
+            "suitability": self.suitability,
+            "recommendation": self.recommendation.value,
+            "rationale": self.rationale,
+            "conditions": self.conditions.__dict__,
+            "concerns": self.concerns,
+            "engine": self.engine,
+        }
+
+    @staticmethod
+    def from_dict(d: dict) -> "Assessment":
+        return Assessment(
+            job_id=d["job_id"],
+            suitability=d["suitability"],
+            recommendation=Recommendation(d["recommendation"]),
+            rationale=d["rationale"],
+            conditions=JobConditions.from_dict(d.get("conditions", {})),
+            concerns=d.get("concerns", []),
+            engine=d.get("engine", "rules"),
+        )
+
+
 @dataclass
 class ApplicationRecord:
     job_id: str
