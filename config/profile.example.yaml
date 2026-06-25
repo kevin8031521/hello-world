@@ -1,0 +1,24 @@
+# Copy this file to config/profile.yaml and fill in your own details.
+# Used to fill in the cover letter template (and as context if AI-tailoring is enabled).
+
+name: "Jane Doe"
+address: "Musterstraße 1, 79183 Waldkirch"
+email: "jane.doe@example.com"
+phone: "+49 151 00000000"
+
+summary: >
+  Process and quality management professional with a background in
+  continuous improvement and sustainability projects in manufacturing.
+
+skills:
+  - "process optimization (Lean, Six Sigma)"
+  - "ISO 9001 quality management systems"
+  - "sustainability reporting (ESG, CSRD)"
+  - "cross-functional project management"
+  - "German (B2-C1) and English (fluent)"
+
+closing: "I would welcome the opportunity to discuss my application in an interview."
+
+# Optional: paste a plain-text version of the full resume here. Only used
+# when generate-letter is run with --use-ai (requires ANTHROPIC_API_KEY).
+resume_text: ""

@@ -1,0 +1,56 @@
+# Copy this file to config/config.yaml and fill in your own details.
+# config.yaml is gitignored so personal data never gets committed.
+
+candidate:
+  name: "Jane Doe"
+  german_level: "B2-C1"
+  home_location: "Waldkirch, Germany"
+  max_commute_minutes: 45
+  remote_ok: true
+  work_permit: true
+
+search:
+  keywords:
+    - "Prozessmanager"
+    - "Process Manager"
+    - "Qualitätsmanager"
+    - "Quality Manager"
+    - "QMB"
+    - "Nachhaltigkeit"
+    - "Sustainability Manager"
+    - "ESG"
+    - "Kontinuierliche Verbesserung"
+    - "Continuous Improvement"
+    - "Lean Manager"
+    - "Six Sigma"
+  exclude_keywords:
+    - "Werkstudent"
+    - "Praktikum"
+    - "Trainee"
+
+scoring:
+  weights:
+    field_match: 0.35
+    location: 0.25
+    german_level: 0.15
+    salary_transparency: 0.15
+    contract_type: 0.10
+  min_score_to_report: 50
+
+email:
+  imap_host: "imap.gmail.com"
+  imap_port: 993
+  username: "your-email@gmail.com"
+  # The IMAP password is read from this environment variable, never from this file.
+  # Set it before running: export JOBSEARCH_EMAIL_PASSWORD="..."
+  password_env: "JOBSEARCH_EMAIL_PASSWORD"
+  mailbox: "INBOX"
+  senders:
+    stepstone:
+      - "no-reply@stepstone.de"
+      - "jobagent@stepstone.de"
+    indeed:
+      - "alert@indeed.com"
+    linkedin:
+      - "jobalerts-noreply@linkedin.com"
+      - "jobs-noreply@linkedin.com"

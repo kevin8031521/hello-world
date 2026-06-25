@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+data/*.db
+data/geocode_cache.json
+data/reports/
+data/applications/
+config/config.yaml
+config/profile.yaml
+.env
