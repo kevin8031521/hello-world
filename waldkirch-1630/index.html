@@ -1,0 +1,1068 @@
+<title>Waldkirch 1630</title>
+<meta name="description" content="Procedural three.js reconstruction of Waldkirch im Elztal around 1630">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&family=Alegreya+Sans:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: full-bleed WebGL film, cinematic letterbox, map-ink captions floating at the edges. */
+:root{
+  --ink:#f3ecdc; --ink-2:#c8bda5; --ink-3:#8f866f;
+  --glass:rgba(17,15,11,.64); --glass-2:rgba(17,15,11,.86);
+  --line:rgba(243,236,220,.18);
+  --ochre:#d8a64a; --madder:#b8573c; --paper:#e9dcbc; --sepia:#5a4024;
+  --display:'IM Fell English SC','IM Fell English',Georgia,'Times New Roman',serif;
+  --serif:'IM Fell English',Georgia,'Times New Roman',serif;
+  --sans:'Alegreya Sans','Segoe UI',system-ui,sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+html,body{height:100%;margin:0;overflow:hidden;background:#0c0b09;color:var(--ink);font-family:var(--sans)}
+#stage{position:fixed;inset:0}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+.bar{position:fixed;left:0;right:0;height:clamp(0px,6.5vh,72px);background:#000;z-index:2;transition:transform .8s ease;pointer-events:none}
+.bar.top{top:0}.bar.bot{bottom:0}
+body.free .bar.top{transform:translateY(-100%)}body.free .bar.bot{transform:translateY(100%)}
+#fade{position:fixed;inset:0;background:#000;opacity:1;pointer-events:none;z-index:3}
+
+#title{position:fixed;z-index:5;top:calc(clamp(0px,6.5vh,72px) + 14px + env(safe-area-inset-top,0px));left:max(18px,env(safe-area-inset-left,0px));pointer-events:none;text-shadow:0 1px 14px rgba(0,0,0,.55)}
+#title .eyebrow{font:500 11px/1 var(--mono);letter-spacing:.18em;text-transform:uppercase;color:var(--ink-2)}
+#title h1{margin:.25em 0 0;font:400 clamp(30px,4.4vw,56px)/.95 var(--display);letter-spacing:.01em;text-wrap:balance}
+#title h1 span{display:block;font:italic 400 .46em/1.3 var(--serif);color:var(--ochre);letter-spacing:.02em}
+
+#cap{position:fixed;z-index:5;left:max(18px,env(safe-area-inset-left,0px));bottom:calc(clamp(0px,6.5vh,72px) + 64px + env(safe-area-inset-bottom,0px));width:min(440px,calc(100vw - 36px));background:var(--glass);backdrop-filter:blur(10px) saturate(1.1);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:3px;padding:16px 18px 14px;transition:opacity .6s ease,transform .6s ease}
+#cap.hide{opacity:0;transform:translateY(8px)}
+#cap .k{font:500 10.5px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--ochre)}
+#cap h2{margin:.45em 0 .35em;font:400 26px/1.05 var(--serif);text-wrap:balance}
+#cap p{margin:0;font:400 15px/1.45 var(--sans);color:var(--ink-2);max-width:62ch}
+#cap .geo{display:flex;flex-wrap:wrap;gap:6px;margin-top:11px}
+#cap .geo span{font:400 11px/1 var(--mono);color:var(--ink);border:1px solid var(--line);padding:5px 7px;border-radius:2px;font-variant-numeric:tabular-nums;background:rgba(0,0,0,.18)}
+
+#planWrap{position:fixed;z-index:5;top:calc(clamp(0px,6.5vh,72px) + 14px + env(safe-area-inset-top,0px));right:max(18px,env(safe-area-inset-right,0px));width:min(260px,34vw);background:var(--paper);color:var(--sepia);padding:8px 8px 7px;border-radius:2px;box-shadow:0 10px 34px rgba(0,0,0,.45);transform:rotate(.4deg)}
+#planWrap canvas{display:block;width:100%;height:auto;aspect-ratio:1/1}
+#planWrap .pc{font:italic 400 12.5px/1.25 var(--serif);margin-top:6px}
+#planWrap .pc b{font:700 11px/1 var(--sans);font-style:normal;letter-spacing:.04em}
+
+#ctrl{position:fixed;z-index:6;left:max(18px,env(safe-area-inset-left,0px));right:max(18px,env(safe-area-inset-right,0px));bottom:calc(clamp(0px,6.5vh,72px) + 12px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+body.free #ctrl{bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+body.free #cap{bottom:calc(64px + env(safe-area-inset-bottom,0px))}
+button{font:500 12.5px/1 var(--sans);letter-spacing:.03em;color:var(--ink);background:var(--glass-2);border:1px solid var(--line);border-radius:2px;padding:9px 12px;cursor:pointer;min-height:34px}
+button:hover{border-color:var(--ochre)}
+button:focus-visible,#tl button:focus-visible{outline:2px solid var(--ochre);outline-offset:2px}
+button[aria-pressed="true"]{background:var(--ochre);color:#1b1408;border-color:var(--ochre)}
+#play{width:38px;padding:0;font-size:14px}
+#tl{flex:1 1 280px;min-width:0;display:flex;gap:3px;height:34px;align-items:stretch}
+#tl button{flex:1 1 0;min-width:0;padding:0;position:relative;background:rgba(17,15,11,.7);overflow:hidden;text-align:left}
+#tl button i{position:absolute;inset:0 auto 0 0;width:0;background:rgba(216,166,74,.32);pointer-events:none}
+#tl button span{position:relative;display:block;padding:0 8px;font:500 11px/34px var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink-2)}
+#tl button.on span{color:var(--ink)}
+.btns{display:flex;gap:6px;flex-wrap:wrap}
+
+#geo{position:fixed;z-index:5;right:max(18px,env(safe-area-inset-right,0px));bottom:calc(clamp(0px,6.5vh,72px) + 62px + env(safe-area-inset-bottom,0px));text-align:right;font:400 11px/1.55 var(--mono);color:var(--ink-2);font-variant-numeric:tabular-nums;text-shadow:0 1px 6px rgba(0,0,0,.8);pointer-events:none}
+body.free #geo{bottom:calc(62px + env(safe-area-inset-bottom,0px))}
+#geo .wm{font:italic 400 13px/1.2 var(--serif);color:var(--ink);opacity:.85}
+
+#labels{position:fixed;inset:0;pointer-events:none;z-index:4}
+.lbl{position:absolute;left:0;top:0;transform:translate(-50%,-100%);white-space:nowrap;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,.95),0 0 10px rgba(0,0,0,.6);transition:opacity .4s}
+.lbl b{display:block;font:400 15px/1.1 var(--serif);color:#fff}
+.lbl small{display:block;font:400 9.5px/1.3 var(--mono);letter-spacing:.08em;color:var(--ink-2);text-transform:uppercase}
+.lbl:after{content:"";display:block;width:1px;height:16px;margin:3px auto 0;background:linear-gradient(#fff,transparent)}
+body.nolabels #labels{display:none}
+
+#load{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:#0c0b09;transition:opacity 1s ease}
+#load.done{opacity:0;pointer-events:none}
+#load .in{width:min(420px,calc(100vw - 40px))}
+#load h3{margin:0;font:400 40px/1 var(--display)}
+#load .sub{font:italic 400 16px/1.4 var(--serif);color:var(--ochre);margin:.3em 0 22px}
+#load .bar2{height:2px;background:var(--line)}#load .bar2 i{display:block;height:100%;width:0;background:var(--ochre);transition:width .2s}
+#load .st{margin-top:10px;font:400 11px/1.4 var(--mono);color:var(--ink-2);min-height:3em}
+
+@media (max-width:720px){
+  #planWrap{width:118px;padding:5px}#planWrap .pc{display:none}
+  #cap{padding:12px 13px}#cap h2{font-size:21px}#cap p{font-size:13.5px}
+  #geo{display:none}
+  #tl button span{font-size:0}
+}
+@media (prefers-reduced-motion:reduce){#cap,.bar,#fade{transition:none}}
+</style>
+
+<div id="stage"></div>
+<div id="labels"></div>
+<div class="bar top"></div><div class="bar bot"></div>
+<div id="fade"></div>
+
+<div id="title">
+  <div class="eyebrow">Rekonstruktion · Elztal, Breisgau</div>
+  <h1>Waldkirch<span>anno 1630</span></h1>
+</div>
+
+<div id="planWrap" aria-label="Map of the reconstruction">
+  <canvas id="plan" width="520" height="520"></canvas>
+  <div class="pc"><b>PLAN</b> · drawn from the model's terrain and layout. The marker shows the camera.</div>
+</div>
+
+<section id="cap" aria-live="polite">
+  <div class="k" id="capK">Kapitel I</div>
+  <h2 id="capH">Waldkirch, 1630</h2>
+  <p id="capP"></p>
+  <div class="geo" id="capG"></div>
+</section>
+
+<div id="geo"><div id="geoTxt"></div><div class="wm">Rekonstruktion · reconstruction</div></div>
+
+<nav id="ctrl" aria-label="Film controls">
+  <button id="play" aria-label="Pause">❚❚</button>
+  <div id="tl"></div>
+  <div class="btns">
+    <button id="bFree" aria-pressed="false">Free camera</button>
+    <button id="bLbl" aria-pressed="true">Labels</button>
+    <button id="bPlan" aria-pressed="true">Plan</button>
+    <button id="bRec" aria-pressed="false" hidden>Record .webm</button>
+  </div>
+</nav>
+
+<div id="load"><div class="in">
+  <h3>Waldkirch</h3>
+  <div class="sub">anno 1630 · building the valley</div>
+  <div class="bar2"><i id="lp"></i></div>
+  <div class="st" id="ls">Starting…</div>
+</div></div>
+
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+/* =====================================================================
+   0. Helpers: RNG, noise, math
+   ===================================================================== */
+const $ = s => document.querySelector(s);
+const tick = () => new Promise(r => setTimeout(r, 0));
+function setLoad(p, msg){ $('#lp').style.width = (p*100).toFixed(0)+'%'; if (msg) $('#ls').textContent = msg; }
+window.addEventListener('error', e => { $('#ls').textContent = 'Error: ' + e.message; });
+
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}}
+const rnd = mulberry32(1630);
+const R = (a,b) => a + (b-a)*rnd();
+const pick = arr => arr[Math.floor(rnd()*arr.length)];
+function hash2(i,j){let h=(Math.imul(i|0,374761393)+Math.imul(j|0,668265263))|0;h=Math.imul(h^(h>>>13),1274126177);h^=h>>>16;return (h>>>0)/4294967296;}
+const hash3 = (i,j,k) => hash2(i + Math.imul(k|0,1013904223), j - Math.imul(k|0,1664525));
+function vnoise(x,y){const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);
+  const a=hash2(xi,yi),b=hash2(xi+1,yi),c=hash2(xi,yi+1),d=hash2(xi+1,yi+1);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;}
+function fbm(x,y,o=5){let s=0,a=.5,f=1,n=0;for(let i=0;i<o;i++){s+=a*vnoise(x*f+i*17.3,y*f-i*9.1);n+=a;a*=.5;f*=2.03;}return s/n;}
+function vnoiseP(x,y,p){const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);
+  const m=k=>((k%p)+p)%p;const a=hash2(m(xi),m(yi)),b=hash2(m(xi+1),m(yi)),c=hash2(m(xi),m(yi+1)),d=hash2(m(xi+1),m(yi+1));return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;}
+function fbmP(x,y,p,o=5){let s=0,a=.5,f=1,n=0;for(let i=0;i<o;i++){s+=a*vnoiseP(x*f,y*f,p*f);n+=a;a*=.5;f*=2;}return s/n;}
+const clamp=(x,a,b)=>x<a?a:x>b?b:x;
+const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
+const lerp=(a,b,t)=>a+(b-a)*t;
+const srgb = hex => new THREE.Color(hex); // ColorManagement converts sRGB hex → linear
+
+/* =====================================================================
+   1. Geo frame. Local metres: x = east, z = south, origin = Marktplatz.
+   Coordinates are approximate (modern map positions), not survey data.
+   ===================================================================== */
+const LAT0=48.0937, LON0=7.9630, MLAT=111320, MLON=111320*Math.cos(LAT0*Math.PI/180);
+const ll = (lat,lon) => [(lon-LON0)*MLON, -(lat-LAT0)*MLAT];
+const toLL = (x,z) => [LAT0 - z/MLAT, LON0 + x/MLON];
+const fmtLL = (x,z) => { const [a,b]=toLL(x,z); return `${a.toFixed(4)}° N · ${b.toFixed(4)}° E`; };
+
+const CASTLE = ll(48.0890, 7.9725);   // Kastelburg
+const KANDEL = ll(48.0630, 8.0130);   // Kandel summit, 1241 m
+const STIFT  = ll(48.0945, 7.9590);   // Stift St. Margarethen
+const KOLLNAU= ll(48.1035, 7.9745);
+const BUCHHOLZ=ll(48.0870, 7.9230);
+const SUGGEN = ll(48.0760, 7.9480);
+
+// Elz control points [lat, lon, water level m a.s.l.]
+const RIVER_LL=[[48.1500,8.0200,420],[48.1330,8.0080,380],[48.1180,7.9930,335],[48.1080,7.9800,305],[48.1000,7.9730,285],[48.0950,7.9690,271],
+  [48.0922,7.9640,262],[48.0915,7.9560,258],[48.0905,7.9450,253],[48.0885,7.9330,249],[48.0862,7.9220,245],[48.0835,7.9080,239],[48.0800,7.8900,233],[48.0770,7.8750,228]];
+const TRIB=[[-1300,2900,345],[-1180,2200,305],[-1060,1500,280],[-960,900,266],[-880,380,256]]; // Suggentäler Bach (schematic)
+
+function catmull(pts, step){
+  const out=[];
+  for(let i=0;i<pts.length-1;i++){
+    const p0=pts[Math.max(i-1,0)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(i+2,pts.length-1)];
+    const n=Math.max(2,Math.ceil(Math.hypot(p2.x-p1.x,p2.z-p1.z)/step));
+    for(let k=0;k<n;k++){const t=k/n,t2=t*t,t3=t2*t;
+      const cr=(a,b,c,d)=>.5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t2+(-a+3*b-3*c+d)*t3);
+      out.push({x:cr(p0.x,p1.x,p2.x,p3.x),z:cr(p0.z,p1.z,p2.z,p3.z),f:lerp(p1.f,p2.f,t)});}
+  }
+  out.push({...pts[pts.length-1]}); return out;
+}
+function polyNearest(P,x,z){
+  let bi=0,bd=1e18;for(let i=0;i<P.length;i+=4){const dx=P[i].x-x,dz=P[i].z-z,d=dx*dx+dz*dz;if(d<bd){bd=d;bi=i;}}
+  let best={d:1e9,i:0,t:0,f:0};const i0=Math.max(0,bi-6),i1=Math.min(P.length-2,bi+6);
+  for(let i=i0;i<=i1;i++){const a=P[i],b=P[i+1],ex=b.x-a.x,ez=b.z-a.z,L2=ex*ex+ez*ez||1;
+    const t=clamp(((x-a.x)*ex+(z-a.z)*ez)/L2,0,1);const d=Math.hypot(a.x+ex*t-x,a.z+ez*t-z);
+    if(d<best.d){best.d=d;best.i=i;best.t=t;best.f=lerp(a.f,b.f,t);}}
+  return best;
+}
+const RIVER = catmull(RIVER_LL.map(([a,b,f])=>{const[x,z]=ll(a,b);return{x,z,f};}),18);
+const TRIBD = catmull(TRIB.map(([x,z,f])=>({x,z,f})),20);
+
+// Town frame: long axis follows the valley (Lange Straße)
+const A = new THREE.Vector2(1,-0.4).normalize();      // along street (ENE)
+const NRM = new THREE.Vector2(-A.y, A.x);              // across (+ = south side)
+const TA=265, TB=102, TOWN_Y=266;
+const toTown=(x,z)=>[x*A.x+z*A.y, x*NRM.x+z*NRM.y];
+const fromTown=(u,v)=>[u*A.x+v*NRM.x, u*A.y+v*NRM.y];
+const townE=(x,z)=>{const[u,v]=toTown(x,z);return (u/TA)**2+(v/TB)**2;};
+
+/* =====================================================================
+   2. Terrain height model
+   ===================================================================== */
+const L=12000, HALF=L/2, N=560, STEP=L/N, NV=N+1;
+const HG=new Float32Array(NV*NV), RD=new Float32Array(NV*NV), SL=new Float32Array(NV*NV);
+const BUMPS=[[-600,-2100,380,1100],[1600,-2700,470,1300],[-2600,-1800,260,1000],[-2300,2400,330,1000],[300,2500,360,900],[3200,-700,520,1400],[-4300,-1900,170,1200]];
+const sd = new THREE.Vector2(KANDEL[0]-CASTLE[0], KANDEL[1]-CASTLE[1]).normalize();
+
+function mountains(x,z){
+  let m=235;
+  const dk=(x-KANDEL[0])**2+(z-KANDEL[1])**2; m+=990*Math.exp(-dk/(2*2100*2100));
+  for(const[bx,bz,h,s] of BUMPS) m+=h*Math.exp(-((x-bx)**2+(z-bz)**2)/(2*s*s));
+  m+=(fbm(x/1700+11,z/1700-7,5)-.45)*400*(1-.75*Math.exp(-dk/(2*900*900)));
+  const plain=smooth(-5600,-2400,x-0.25*z);
+  return 235+(m-235)*lerp(.12,1,plain);
+}
+function spurH(x,z){
+  const rx=x-CASTLE[0], rz=z-CASTLE[1];
+  let t=rx*sd.x+rz*sd.y; const perp=Math.abs(-rx*sd.y+rz*sd.x);
+  let along=0; if(t<0){along=-t;t=0;} t=Math.min(t,2600);
+  const top=372+Math.pow(t/2600,1.4)*430, w=135+t*.25;
+  const dd=Math.hypot(Math.max(0,perp-28),Math.max(0,along-30));
+  return 230+(top-230)*Math.exp(-dd*dd/(2*w*w));
+}
+function rawHeight(x,z,out){
+  const r=polyNearest(RIVER,x,z); out.d=r.d;
+  const f=r.f, halfW=320+700*clamp((252-f)/20,0,1);
+  const m=mountains(x,z);
+  const t=smooth(halfW*.55,halfW+1000,r.d);
+  let h=f+Math.max(0,m-f)*Math.pow(t,1.25);
+  h+=(fbm(x/300,z/300,3)-.5)*5*smooth(40,220,r.d);
+  h=Math.max(h,spurH(x,z));
+  const tr=polyNearest(TRIBD,x,z); h=Math.min(h,lerp(tr.f,h,smooth(60,460,tr.d)));
+  const e=townE(x,z); h=lerp(h,TOWN_Y,1-smooth(1.0,1.6,e));
+  const dc=Math.hypot(x-CASTLE[0],z-CASTLE[1]); h=lerp(h,372,1-smooth(28,58,dc));
+  if(r.d<40) h=lerp(f-3.6,h,smooth(14,40,r.d));
+  return h;
+}
+function sampleGrid(G,x,z){const fx=clamp((x+HALF)/STEP,0,N-1e-4),fz=clamp((z+HALF)/STEP,0,N-1e-4);const ix=fx|0,iz=fz|0,tx=fx-ix,tz=fz-iz,i=iz*NV+ix;
+  return (G[i]*(1-tx)+G[i+1]*tx)*(1-tz)+(G[i+NV]*(1-tx)+G[i+NV+1]*tx)*tz;}
+const heightAt=(x,z)=>sampleGrid(HG,x,z);
+const slopeAt=(x,z)=>sampleGrid(SL,x,z);
+const riverD=(x,z)=>sampleGrid(RD,x,z);
+
+/* =====================================================================
+   3. Layout: town, wall, gates, roads, villages, farms
+   ===================================================================== */
+const OC=6, ON=Math.ceil(L/OC), OCC=new Uint8Array(ON*ON);
+function occMark(x,z,r){const i0=Math.floor((x-r+HALF)/OC),i1=Math.floor((x+r+HALF)/OC),j0=Math.floor((z-r+HALF)/OC),j1=Math.floor((z+r+HALF)/OC);
+  for(let j=Math.max(0,j0);j<=Math.min(ON-1,j1);j++)for(let i=Math.max(0,i0);i<=Math.min(ON-1,i1);i++)OCC[j*ON+i]=1;}
+const occAt=(x,z)=>{const i=Math.floor((x+HALF)/OC),j=Math.floor((z+HALF)/OC);return(i<0||j<0||i>=ON||j>=ON)?0:OCC[j*ON+i];};
+function occRect(x,z,rot,w,d){const c=Math.cos(rot),s=Math.sin(rot);for(let a=-w/2;a<=w/2;a+=3)for(let b=-d/2;b<=d/2;b+=3)occMark(x+a*c+b*s,z-a*s+b*c,2);}
+
+// Town wall polygon
+const NW=34, WALL=[];
+for(let k=0;k<NW;k++){const t=k/NW*Math.PI*2,j=1+(hash2(k,3)-.5)*.035;WALL.push(fromTown((TA-3)*Math.cos(t)*j,(TB-3)*Math.sin(t)*j));}
+const GATES={E:0,S:8,W:17};
+const gatePt=k=>WALL[k];
+function wallTangent(k){const a=WALL[(k-1+NW)%NW],b=WALL[(k+1)%NW];const v=new THREE.Vector2(b[0]-a[0],b[1]-a[1]).normalize();return v;}
+
+// River helper points
+function riverOffsetPath(xFrom,xTo,off,dir){
+  const pts=[];
+  for(let i=0;i<RIVER.length-1;i+=3){const p=RIVER[i],q=RIVER[i+1];
+    if(dir<0 ? (p.x<xFrom&&p.x>xTo) : (p.x>xFrom&&p.x<xTo)){
+      const tx=q.x-p.x,tz=q.z-p.z,l=Math.hypot(tx,tz);let nx=-tz/l,nz=tx/l;
+      if(nx*.5+nz>0){nx=-nx;nz=-nz;}
+      const o=off+(fbm(p.x/500,p.z/500,2)-.5)*50;pts.push([p.x+nx*o,p.z+nz*o]);}}
+  return pts;
+}
+const ROADS=[];
+const W_G=gatePt(GATES.W), E_G=gatePt(GATES.E), S_G=gatePt(GATES.S);
+const westRoad=[[W_G[0],W_G[1]],...riverOffsetPath(-420,-6600,115,-1)];
+const eastRoad=[[E_G[0],E_G[1]],...riverOffsetPath(380,4400,95,1)];
+// bridge where the south road crosses the Elz
+const brN=polyNearest(RIVER,S_G[0],S_G[1]); const BR=RIVER[brN.i], BR2=RIVER[brN.i+1];
+const brT=new THREE.Vector2(BR2.x-BR.x,BR2.z-BR.z).normalize(); const brNrm=new THREE.Vector2(-brT.y,brT.x); if(brNrm.y<0)brNrm.multiplyScalar(-1);
+const brA=[BR.x-brNrm.x*34,BR.z-brNrm.y*34], brB=[BR.x+brNrm.x*34,BR.z+brNrm.y*34];
+const southRoad=[[S_G[0],S_G[1]],brA,brB,[brB[0]-120,brB[1]+260],[-560,980],[-900,1500],[SUGGEN[0],SUGGEN[1]],[-1250,2600],[-1350,3300]];
+// castle path zig-zag up the spur
+const castlePath=(()=>{const p=[brB,[brB[0]+90,brB[1]+60]];const c=CASTLE;const back=[c[0]-sd.x*70,c[1]-sd.y*70];
+  const st=p[1];for(let k=1;k<=5;k++){const t=k/5;const x=lerp(st[0],back[0],t),z=lerp(st[1],back[1],t);const s=(k%2?1:-1)*45*(1-t*.6);p.push([x+(-sd.y)*s,z+sd.x*s]);}
+  p.push([c[0]-sd.x*46,c[1]-sd.y*46]);return p;})();
+const stiftRoad=[[W_G[0],W_G[1]],[W_G[0]-30,W_G[1]-60],[STIFT[0]+40,STIFT[1]+40],[STIFT[0],STIFT[1]]];
+ROADS.push({p:westRoad,w:7},{p:eastRoad,w:7},{p:southRoad,w:6},{p:castlePath,w:4},{p:stiftRoad,w:5});
+
+// Gewerbekanal (mill race) between town and Elz
+const CANAL=[[468,38],[380,95],[280,124],[140,134],[0,136],[-140,134],[-280,128],[-420,96],[-520,62],[-574,40]].map(([u,v])=>fromTown(u,v));
+const CANALD=catmull(CANAL.map(([x,z])=>({x,z,f:0})),6);
+
+const VILLAGES=[{n:'Buchholz',x:BUCHHOLZ[0],z:BUCHHOLZ[1],r:260},{n:'Kollnau',x:KOLLNAU[0],z:KOLLNAU[1],r:220},{n:'Suggental',x:SUGGEN[0],z:SUGGEN[1],r:150}];
+let FARMS=[];
+
+/* =====================================================================
+   4. Land use + ground colour
+   ===================================================================== */
+const LU={FIELD:0,MEADOW:1,PASTURE:2,FOREST:3,VINE:4,GARDEN:5,TOWN:6,WATER:7,VILLAGE:8,BANK:9,STIFT:10};
+const LU_NAME=['Ackerflur (strip fields)','Wässerwiesen (irrigated meadow)','Weide (pasture)','Wald (forest)','Reben (vineyard)','Gärten (gardens)','Stadt (town)','Elz','Dorf (village)','Ufer (river bank)','Stiftsbezirk'];
+function landuse(x,z){
+  const e=townE(x,z); if(e<1) return LU.TOWN;
+  const rd=riverD(x,z); if(rd<16) return LU.WATER; if(rd<30) return LU.BANK;
+  if(Math.abs(x-STIFT[0]+15)<80&&Math.abs(z-STIFT[1]+10)<60) return LU.STIFT;
+  for(const v of VILLAGES){const d=(x-v.x)**2+(z-v.z)**2;if(d<v.r*v.r) return LU.VILLAGE;}
+  if(e<1.9) return LU.GARDEN;
+  const n=fbm(x/520+3.1,z/520-1.7,3);
+  const dc=Math.hypot(x-CASTLE[0],z-CASTLE[1]); if(dc<120+n*80) return LU.PASTURE;
+  for(const f of FARMS){const dx=x-f.x,dz=z-f.z;if(Math.abs(dx)<f.r*1.3&&Math.abs(dz)<f.r*1.3){const d=Math.hypot(dx,dz);const n2=fbm(x/150+f.x,z/150,2);if(d<f.r*(.45+1.0*n2)) return (d<f.r*.5&&f.field)?LU.FIELD:LU.PASTURE;}}
+  const sl=slopeAt(x,z), h=heightAt(x,z);
+  const fs=sl*3.0+(h-325)/230+(n-.5)*1.4;
+  if(fs>.95) return LU.FOREST;
+  if(rd<210+n*170&&sl<.06) return LU.MEADOW;
+  if(sl>.07&&h<410&&Math.hypot(x+300,z)<2400&&n>.5&&hash2(Math.floor(x/110),Math.floor(z/80))<.42){const gz=(heightAt(x,z+12)-heightAt(x,z-12))/24;if(gz<-.04) return LU.VINE;}
+  if(sl>.13) return LU.PASTURE;
+  return LU.FIELD;
+}
+const CROPS=[[200,174,104],[188,162,96],[122,140,66],[104,128,58],[132,104,74],[146,118,84],[162,152,94],[178,170,112],[116,134,62]];
+function fieldInfo(x,z){
+  const C=230,ci=Math.floor(x/C),cj=Math.floor(z/C);let f1=1e9,f2=1e9,bi=0,bj=0,bx=0,bz=0;
+  for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){const i=ci+di,j=cj+dj;const cx=(i+.15+.7*hash2(i,j))*C,cz=(j+.15+.7*hash2(j+71,i-13))*C;
+    const d=Math.hypot(x-cx,z-cz);if(d<f1){f2=f1;f1=d;bi=i;bj=j;bx=cx;bz=cz;}else if(d<f2)f2=d;}
+  const ang=hash2(bi*7+3,bj*5+1)*Math.PI,ux=Math.cos(ang),uz=Math.sin(ang),sw=11+hash2(bi+5,bj+9)*17;
+  const p=((x-bx)*ux+(z-bz)*uz)/sw,k=Math.floor(p),fr=p-k;
+  return {edge:(f2-f1)/2,crop:CROPS[Math.floor(hash3(bi,bj,k)*CROPS.length)],fr};
+}
+function groundColor(x,z,lu){
+  const n1=fbm(x/45,z/45,2), n2=fbm(x/260+7,z/260,2);
+  let c;
+  switch(lu){
+    case LU.FIELD:{const fi=fieldInfo(x,z);if(fi.edge<3.2)c=[168,154,116];else{c=fi.crop.slice();const fu=(fi.fr<.06||fi.fr>.94)?.84:1;c=c.map(v=>v*fu);} break;}
+    case LU.MEADOW: c=[98,126,60]; c=c.map(v=>v*(.92+.08*Math.sin((x*.37+z*.93)*.25))); break;
+    case LU.PASTURE:{const h=heightAt(x,z);c=[110,130,68];if(h>450)c=[122,130,72];break;}
+    case LU.FOREST: c=[38,52,31]; break;
+    case LU.VINE:{const gx=heightAt(x+12,z)-heightAt(x-12,z),gz=heightAt(x,z+12)-heightAt(x,z-12),gl=Math.hypot(gx,gz)||1;
+      const r=(x*gx+z*gz)/gl/7;const k=.5+.3*Math.sin(r*6.2832);c=[lerp(146,86,k),lerp(128,104,k),lerp(86,52,k)];break;}
+    case LU.GARDEN:{const[u,v]=toTown(x,z);const i=Math.floor(u/9),j=Math.floor(v/15);const hh=hash2(i,j);
+      c=hh<.35?[96,126,56]:hh<.6?[128,108,76]:hh<.8?[118,140,70]:[150,140,92];const fu=((u/9)%1+1)%1;if(fu<.08)c=[150,138,104];break;}
+    case LU.TOWN: c=[146,132,108]; break;
+    case LU.STIFT: c=[120,138,72]; break;
+    case LU.VILLAGE: c=hash2(Math.floor(x/14),Math.floor(z/14))<.5?[118,132,70]:[136,128,92]; break;
+    case LU.BANK: c=[132,128,108]; break;
+    case LU.WATER: c=[70,84,80]; break;
+    default: c=[120,130,80];
+  }
+  const k=.86+.24*n1+.1*(n2-.5);
+  return [c[0]*k,c[1]*k,c[2]*k];
+}
+
+/* =====================================================================
+   5. Procedural textures
+   ===================================================================== */
+async function bakeGround(size, cx, cz, half, label, p0, p1){
+  const cv=document.createElement('canvas');cv.width=cv.height=size;const ctx=cv.getContext('2d');
+  const img=ctx.createImageData(size,size), d=img.data, mpp=2*half/size;
+  for(let py=0;py<size;py++){
+    const z=cz-half+(py+.5)*mpp;
+    for(let px=0;px<size;px++){const x=cx-half+(px+.5)*mpp;const c=groundColor(x,z,landuse(x,z));const o=(py*size+px)*4;d[o]=c[0];d[o+1]=c[1];d[o+2]=c[2];d[o+3]=255;}
+    if(py%48===0){setLoad(lerp(p0,p1,py/size),label);await tick();}
+  }
+  ctx.putImageData(img,0,0);
+  const W=(x,z)=>[(x-cx+half)/mpp,(z-cz+half)/mpp];
+  const stroke=(pts,w,col)=>{ctx.beginPath();pts.forEach((p,i)=>{const[a,b]=W(p[0],p[1]);i?ctx.lineTo(a,b):ctx.moveTo(a,b);});ctx.lineWidth=Math.max(1,w/mpp);ctx.strokeStyle=col;ctx.lineCap=ctx.lineJoin='round';ctx.stroke();};
+  // streets inside town
+  const st=(u0,v0,u1,v1,w)=>stroke([fromTown(u0,v0),fromTown(u1,v1)],w,'rgb(176,160,128)');
+  st(-TA,0,TA,0,15); st(-45,0,45,0,30);
+  for(const s of[-1,1]) st(-TA*.86,58*s,TA*.86,58*s,5);
+  for(const u of[-150,-70,80,165]) st(u,-TB,u,TB,5);
+  for(const f of FARMS) stroke(f.track,3.5,'rgba(150,130,96,.9)');
+  for(const r of ROADS){stroke(r.p,r.w+3,'rgba(110,96,70,.55)');stroke(r.p,r.w,'rgb(184,168,128)');}
+  stroke(CANAL,8,'rgb(96,104,86)'); stroke(CANAL,5,'rgb(52,70,70)');
+  return cv;
+}
+function tileNoiseCanvas(size, period, oct, fn){const cv=document.createElement('canvas');cv.width=cv.height=size;const ctx=cv.getContext('2d');const im=ctx.createImageData(size,size);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){const v=fn?fn(x,y):fbmP(x/size*period,y/size*period,period,oct);const o=(y*size+x)*4;im.data[o]=im.data[o+1]=im.data[o+2]=v*255;im.data[o+3]=255;}
+  ctx.putImageData(im,0,0);return cv;}
+function normalMapCanvas(size,period){const H=new Float32Array(size*size);for(let y=0;y<size;y++)for(let x=0;x<size;x++)H[y*size+x]=fbmP(x/size*period,y/size*period,period,4);
+  const cv=document.createElement('canvas');cv.width=cv.height=size;const ctx=cv.getContext('2d');const im=ctx.createImageData(size,size);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){const hx=H[y*size+(x+1)%size]-H[y*size+(x-1+size)%size],hy=H[((y+1)%size)*size+x]-H[((y-1+size)%size)*size+x];
+    let nx=-hx*6,ny=-hy*6,nz=1;const l=Math.hypot(nx,ny,nz);const o=(y*size+x)*4;im.data[o]=(nx/l*.5+.5)*255;im.data[o+1]=(ny/l*.5+.5)*255;im.data[o+2]=(nz/l*.5+.5)*255;im.data[o+3]=255;}
+  ctx.putImageData(im,0,0);return cv;}
+
+/* =====================================================================
+   6. Renderer, scene, sky
+   ===================================================================== */
+const isSmall = matchMedia('(max-width:720px), (pointer:coarse)').matches;
+const Q = isSmall ? {trees:26000, pr:1.25, shadow:2048, inner:1536} : {trees:56000, pr:Math.min(devicePixelRatio,1.75), shadow:4096, inner:2048};
+
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
+renderer.setPixelRatio(Q.pr);renderer.setSize(innerWidth,innerHeight);
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.92;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+$('#stage').appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,3,60000);
+const U={time:{value:0}};
+const SUN=new THREE.Vector3(-0.58,0.52,0.62).normalize();
+const HORIZON=new THREE.Color(0.52,0.60,0.70);
+scene.fog=new THREE.FogExp2(HORIZON.clone(),0.000052);
+
+const NOISE_GLSL=`
+float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),u.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),u.x),u.y);}
+float fbm2(vec2 p){float s=0.,a=.5;for(int i=0;i<6;i++){s+=a*vn(p);p=p*2.03+vec2(1.7,9.2);a*=.5;}return s;}`;
+function makeSky(radius){
+  const mat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,depthTest:false,fog:false,
+    uniforms:{uSun:{value:SUN},uTime:U.time,uHor:{value:HORIZON}},
+    vertexShader:`varying vec3 vDir;void main(){vDir=normalize(position);vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=p.xyww;}`,
+    fragmentShader:`varying vec3 vDir;uniform vec3 uSun;uniform float uTime;uniform vec3 uHor;${NOISE_GLSL}
+    void main(){vec3 d=normalize(vDir);float y=d.y;
+      vec3 zen=vec3(.13,.25,.52);vec3 col=mix(uHor,zen,pow(clamp(y,0.,1.),.5));
+      float sd=max(dot(d,uSun),0.);col+=vec3(1.,.82,.58)*pow(sd,6.)*.22+vec3(1.,.9,.72)*pow(sd,900.)*6.;
+      if(y>0.){vec2 p=d.xz/(y+.06)*.9+uTime*vec2(.0045,.0016);
+        float n=fbm2(p*1.6);float c=smoothstep(.5,.78,n)*smoothstep(0.,.18,y);
+        float lit=clamp(.55+(fbm2(p*1.6+uSun.xz*.08)-n)*3.,0.,1.);
+        vec3 cc=mix(vec3(.46,.5,.56),vec3(1.05,1.,.94),lit);
+        col=mix(col,cc,c*.92);
+        float haze=smoothstep(.0,.25,y);col=mix(uHor*1.02,col,.35+.65*haze);}
+      col=mix(col,uHor*.92,smoothstep(.0,-.08,y));
+      gl_FragColor=vec4(col,1.);}`});
+  const m=new THREE.Mesh(new THREE.SphereGeometry(radius,48,24),mat);m.renderOrder=-10;m.frustumCulled=false;return m;
+}
+const sky=makeSky(1000);scene.add(sky);
+
+const sunLight=new THREE.DirectionalLight(0xfff0d8,3.1);
+sunLight.castShadow=true;sunLight.shadow.mapSize.set(Q.shadow,Q.shadow);
+const sc=sunLight.shadow.camera;sc.left=-1150;sc.right=1150;sc.top=1150;sc.bottom=-1150;sc.near=10;sc.far=7000;
+sunLight.shadow.bias=-0.0003;sunLight.shadow.normalBias=1.2;
+scene.add(sunLight,sunLight.target);
+scene.add(new THREE.HemisphereLight(0xbcd0e8,0x5a5236,0.55));
+
+/* =====================================================================
+   7. Building system (instanced, shader-detailed)
+   ===================================================================== */
+const unitBox=new THREE.BoxGeometry(1,1,1).translate(0,.5,0);
+function roofGeo(ridge, gable){
+  const r=ridge, P=[], G=[];
+  const tri=(a,b,c,g)=>{P.push(...a,...b,...c);G.push(g,g,g);};
+  const A0=[-.5,0,-.5],B0=[-.5,0,.5],E0=[.5,0,.5],F0=[.5,0,-.5],R1=[0,1,-r],R2=[0,1,r];
+  tri(A0,B0,R2,0);tri(A0,R2,R1,0);tri(E0,F0,R1,0);tri(E0,R1,R2,0);
+  tri(B0,E0,R2,gable?1:0);tri(F0,A0,R1,gable?1:0);
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('aGable',new THREE.Float32BufferAttribute(G,1));
+  const uv=[];for(let i=0;i<P.length/3;i++)uv.push(P[i*3],P[i*3+1]);g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  g.computeVertexNormals();return g;
+}
+function withGable0(g){g=g.toNonIndexed();g.setAttribute('aGable',new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count),1));return g;}
+const GEO={
+  gable:roofGeo(.5,true), hip:roofGeo(.22,false), pyr:roofGeo(0,false),
+  cone:withGable0(new THREE.ConeGeometry(1,1,14,1,true).translate(0,.5,0)),
+  spire:withGable0(new THREE.ConeGeometry(1,1,8,1,true).translate(0,.5,0)),
+  cyl:new THREE.CylinderGeometry(1,1,1,16,1,true).translate(0,.5,0),
+};
+const BATCH={box:[],cyl:[],gable:[],hip:[],pyr:[],cone:[],spire:[]};
+
+function footY(x,z,rot,w,d){const c=Math.cos(rot),s=Math.sin(rot);let mn=1e9,mx=-1e9;
+  for(const[a,b] of[[0,0],[-.5,-.5],[.5,-.5],[-.5,.5],[.5,.5]]){const h=heightAt(x+a*w*c+b*d*s,z-a*w*s+b*d*c);mn=Math.min(mn,h);mx=Math.max(mx,h);}return[mn,mx];}
+// Box walls. info = [timber(0/1), winMode(0 none,1 windows,2 sparse)]
+function addBox(o){
+  const rot=o.rot||0;let y0,extra=0;
+  if(o.y0!==undefined){y0=o.y0;}else{const[mn,mx]=footY(o.x,o.z,rot,o.w,o.d);y0=mn-.8;extra=mx-mn+.8;}
+  const H=o.h+extra;
+  BATCH.box.push({x:o.x,y:y0,z:o.z,rot,sx:o.w,sy:H,sz:o.d,col:o.col,info:[o.timber?1:0,extra,o.win??1]});
+  if(!o.noOcc)occRect(o.x,o.z,rot,o.w,o.d);
+  return y0+H;
+}
+function addRoof(kind,o){BATCH[kind].push({x:o.x,y:o.y,z:o.z,rot:o.rot||0,sx:o.w,sy:o.h,sz:o.d,col:o.col,wall:o.wall||o.col});}
+function addCyl(o){const[mn,mx]=footY(o.x,o.z,0,o.r*2,o.r*2);const y0=mn-1;const H=o.h+(mx-mn)+1;
+  BATCH.cyl.push({x:o.x,y:y0,z:o.z,rot:0,sx:o.r,sy:H,sz:o.r,col:o.col,info:[0,mx-mn+1,0]});occMark(o.x,o.z,o.r+1);return y0+H;}
+
+const PLASTER=['#ece4d2','#e8dbbd','#f1ece0','#ddcaa6','#dad1c2','#e6d6b3','#e2d9c8','#efe2c4'].map(srgb);
+const TILE=['#a8482b','#b6552f','#9b4127','#bb633b','#913c26','#c26b41','#a95b3a','#7f3b27','#b04e30'].map(srgb);
+const THATCH=['#7a6650','#6d5c49','#857057','#5f5243'].map(srgb);
+const STONE=['#a59f92','#b3ab9b','#9a9386'].map(srgb);
+const tint=(c,k)=>c.clone().multiplyScalar(k);
+
+// A gabled town house. front: 'gable' | 'eave'. axisDir = unit vector pointing to the street.
+function house(x,z,toStreet,front,f,d,h,opt={}){
+  const rotG=Math.atan2(toStreet.x,toStreet.y); // local z -> street normal
+  const pitch=opt.pitch||1.28;
+  let rot,w,dd; if(front==='gable'){rot=rotG;w=f;dd=d;}else{rot=rotG+Math.PI/2;w=d;dd=f;}
+  const wall=opt.wall||pick(PLASTER), roof=opt.roof||pick(TILE);
+  const top=addBox({x,z,rot,w,d:dd,h,col:wall,timber:opt.timber??(rnd()<.38),win:opt.win??1});
+  addRoof(opt.kind||'gable',{x,z,y:top,rot,w:w+.9,d:dd+.9,h:(w/2)*pitch,col:tint(roof,R(.88,1.08)),wall});
+  if(opt.smoke) SMOKE_SRC.push([x+R(-2,2),top+(w/2)*pitch*.8,z+R(-2,2)]);
+}
+const SMOKE_SRC=[];
+
+function buildTown(){
+  const SW=u=>7+9*(1-smooth(35,62,Math.abs(u)));
+  const LANES=[-150,-70,80,165];
+  const inside=(u,v)=>(u/TA)**2+(v/TB)**2<.80;
+  for(const s of[-1,1]){
+    let u=-TA+28;
+    while(u<TA-28){
+      const f=R(7.2,12),d=R(12,18),uc=u+f/2;
+      const lane=LANES.find(Lc=>Math.abs(uc-Lc)<f/2+3); if(lane!==undefined){u=lane+3.5;continue;}
+      const vIn=SW(uc); let dd=d;
+      while(dd>8&&!(inside(uc-f/2,s*(vIn+dd))&&inside(uc+f/2,s*(vIn+dd))))dd-=1;
+      if(dd>8){
+        const civic=Math.abs(uc)<8&&s<0;
+        const [x,z]=fromTown(uc,s*(vIn+dd/2+.3));
+        const toSt=new THREE.Vector2(NRM.x*-s,NRM.y*-s);
+        if(civic) house(x,z,toSt,'eave',15,dd,12.5,{timber:false,wall:srgb('#efe6cf'),roof:srgb('#8c3a24')});
+        else house(x,z,toSt,rnd()<.7?'gable':'eave',f,dd,R(6.2,9.6),{smoke:rnd()<.12});
+        if(rnd()<.62){const d2=R(6,10),f2=f*R(.6,.9),v2=vIn+dd+R(2,5)+d2/2;
+          if(v2+d2/2<54&&inside(uc,s*(v2+d2/2))){const[x2,z2]=fromTown(uc,s*v2);house(x2,z2,toSt,'eave',f2,d2,R(4,6),{win:2,timber:rnd()<.3});}}
+      }
+      u+=f+(rnd()<.13?R(2,4):.25);
+    }
+    // houses on the outer side of the back lanes
+    u=-TA+40;
+    while(u<TA-40){
+      const f=R(7,10),d=R(9,13),uc=u+f/2;const v0=61;
+      if(inside(uc-f/2,s*(v0+d))&&inside(uc+f/2,s*(v0+d))&&!LANES.some(Lc=>Math.abs(uc-Lc)<f/2+3)){
+        const[x,z]=fromTown(uc,s*(v0+d/2));house(x,z,new THREE.Vector2(NRM.x*-s,NRM.y*-s),rnd()<.5?'gable':'eave',f,d,R(5,7),{timber:rnd()<.3,smoke:rnd()<.06});}
+      u+=f+R(.3,3);
+    }
+  }
+  // fountain
+  const[fx,fz]=fromTown(12,4);BATCH.cyl.push({x:fx,y:TOWN_Y-.5,z:fz,rot:0,sx:2.6,sy:1.6,sz:2.6,col:STONE[1],info:[0,0,0]});
+  BATCH.cyl.push({x:fx,y:TOWN_Y,z:fz,rot:0,sx:.35,sy:3.6,sz:.35,col:STONE[0],info:[0,0,0]});
+  // wall
+  const wallCol=srgb('#bdb4a3');
+  const isGate=k=>Object.values(GATES).includes(k);
+  for(let k=0;k<NW;k++){
+    let a=WALL[k].slice(),b=WALL[(k+1)%NW].slice();const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+    const ux=dx/len,uz=dz/len;let la=0,lb=0;if(isGate(k))la=6;if(isGate((k+1)%NW))lb=6;
+    a=[a[0]+ux*la,a[1]+uz*la];b=[b[0]-ux*lb,b[1]-uz*lb];const l2=len-la-lb;
+    const mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2,rot=Math.atan2(ux,uz);
+    const top=addBox({x:mx,z:mz,rot,w:1.9,d:l2+.6,h:8,col:wallCol,win:0});
+    addRoof('gable',{x:mx,z:mz,y:top,rot,w:3.2,d:l2+.6,h:1.5,col:srgb('#6e4a3a'),wall:wallCol});
+    if(k%3===1&&!isGate(k)&&!isGate((k+1)%NW)&&!isGate((k-1+NW)%NW)){
+      const[u,v]=toTown(WALL[k][0],WALL[k][1]);const l=Math.hypot(u/TA,v/TB)||1;const[tx,tz]=fromTown(u*(1+2/TA/l),v*(1+2/TB/l));
+      const t=addCyl({x:tx,z:tz,r:4.4,h:13.5,col:srgb('#d9d1c0')});
+      BATCH.cone.push({x:tx,y:t,z:tz,rot:0,sx:5.3,sy:7.5,sz:5.3,col:tint(pick(TILE),.85),wall:wallCol});
+    }
+  }
+  for(const k of Object.values(GATES)){
+    const g=WALL[k],T=wallTangent(k),rot=Math.atan2(-T.y,T.x)+Math.PI/2; // local z across wall
+    const rz=Math.atan2(T.x,T.y)+Math.PI/2;
+    const c=Math.cos(rz),s=Math.sin(rz);
+    const pier=(o)=>addBox({x:g[0]+o*c,z:g[1]-o*s,rot:rz,w:3.4,d:10,h:6.5,col:srgb('#e2d9c6'),win:0});
+    const t1=pier(-3.8);pier(3.8);
+    const top=addBox({x:g[0],z:g[1],rot:rz,w:11,d:10,h:k===GATES.S?7:12.5,col:srgb('#e6dcc8'),win:2,y0:t1-.01,noOcc:true});
+    addRoof('hip',{x:g[0],z:g[1],y:top,rot:rz,w:12,d:11,h:8,col:srgb('#8f3e27')});
+  }
+}
+
+function buildStift(){
+  const rot=Math.atan2(A.x,A.y);const P=(a,n)=>[STIFT[0]+A.x*a+NRM.x*n,STIFT[1]+A.y*a+NRM.y*n];
+  const white=srgb('#efe8d8'),dark=srgb('#6a4434'),slate=srgb('#59606a');
+  let [x,z]=P(0,0);let t=addBox({x,z,rot,w:15,d:40,h:15,col:white,win:2});
+  addRoof('gable',{x,z,y:t,rot,w:16,d:40.8,h:12.5,col:dark,wall:white});
+  [x,z]=P(27,0);t=addBox({x,z,rot,w:11,d:15,h:13.5,col:white,win:2});
+  addRoof('hip',{x,z,y:t,rot,w:12,d:15.8,h:8.5,col:dark});
+  [x,z]=P(-24.5,0);t=addBox({x,z,rot,w:9.5,d:9.5,h:36,col:white,win:2});
+  BATCH.spire.push({x,y:t,z,rot:Math.PI/8,sx:6.6,sy:22,sz:6.6,col:slate,wall:white});
+  // canons' houses around the precinct
+  const spots=[[-30,-38],[-8,-40],[14,-40],[36,-38],[-48,30],[-24,34],[0,34],[50,26],[58,-14]];
+  for(const[a,n] of spots){const[hx,hz]=P(a,n);const toS=new THREE.Vector2(-Math.sign(n)*NRM.x,-Math.sign(n)*NRM.y);house(hx,hz,toS,'eave',R(11,14),R(9,11),R(7,9),{timber:false,smoke:rnd()<.3});}
+  // precinct wall
+  const corners=[[-72,-58],[72,-58],[72,48],[-72,48]];
+  for(let i=0;i<4;i++){const a=P(...corners[i]),b=P(...corners[(i+1)%4]);const mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2;const len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    addBox({x:mx,z:mz,rot:Math.atan2(b[0]-a[0],b[1]-a[1]),w:1.1,d:len,h:3.2,col:srgb('#d8cfbd'),win:0,noOcc:true});}
+}
+
+function buildCastle(){
+  const s=new THREE.Vector2(-sd.y,sd.x);const P=(a,n)=>[CASTLE[0]+sd.x*a+s.x*n,CASTLE[1]+sd.y*a+s.y*n];
+  const rot=Math.atan2(sd.x,sd.y);const stone=srgb('#aaa294'),white=srgb('#e8e0cf'),dark=srgb('#6d3b2a');
+  let[x,z]=P(16,0);let t=addBox({x,z,rot,w:11,d:11,h:30,col:stone,win:2});
+  addRoof('pyr',{x,z,y:t,rot,w:12.2,d:12.2,h:9,col:dark});
+  [x,z]=P(-10,6);t=addBox({x,z,rot,w:13,d:25,h:15,col:white,win:1});
+  addRoof('gable',{x,z,y:t,rot,w:14,d:26,h:10,col:tint(dark,1.2),wall:white});
+  [x,z]=P(-6,-12);t=addBox({x,z,rot:rot+Math.PI/2,w:13,d:9,h:10,col:white,win:1});
+  addRoof('gable',{x,z,y:t,rot:rot+Math.PI/2,w:14,d:10,h:7,col:dark,wall:white});
+  const ring=(a,b,h,th,towers)=>{const n=11;const pts=[];for(let k=0;k<n;k++){const q=k/n*Math.PI*2,j=1+(hash2(k,a|0)-.5)*.16;pts.push(P(Math.cos(q)*a*j,Math.sin(q)*b*j));}
+    for(let k=0;k<n;k++){const p=pts[k],q=pts[(k+1)%n];const len=Math.hypot(q[0]-p[0],q[1]-p[1]);
+      addBox({x:(p[0]+q[0])/2,z:(p[1]+q[1])/2,rot:Math.atan2(q[0]-p[0],q[1]-p[1]),w:th,d:len+1,h,col:stone,win:0});
+      if(towers&&k%4===1){const tt=addCyl({x:p[0],z:p[1],r:4,h:h+5,col:stone});BATCH.cone.push({x:p[0],y:tt,z:p[1],rot:0,sx:4.8,sy:6,sz:4.8,col:dark,wall:stone});}}};
+  ring(46,25,8,2.3,true); ring(64,38,4.5,1.6,false);
+  [x,z]=P(-46,0);t=addBox({x,z,rot,w:8,d:8,h:12,col:stone,win:2});addRoof('pyr',{x,z,y:t,rot,w:9,d:9,h:5,col:dark});
+}
+
+function housesAlong(path,d0,d1,sp,off){
+  const seg=[];let acc=0;for(let i=0;i<path.length-1;i++){const a=path[i],b=path[i+1],l=Math.hypot(b[0]-a[0],b[1]-a[1]);seg.push({a,b,l,acc});acc+=l;}
+  for(let s=d0;s<Math.min(d1,acc);s+=sp*R(.8,1.3)){const g=seg.find(q=>s<=q.acc+q.l);if(!g)break;const t=(s-g.acc)/g.l;
+    const x=lerp(g.a[0],g.b[0],t),z=lerp(g.a[1],g.b[1],t),tx=(g.b[0]-g.a[0])/g.l,tz=(g.b[1]-g.a[1])/g.l;
+    for(const side of[-1,1]){if(rnd()<.25)continue;const o=off*R(.9,1.4);const hx=x-tz*o*side,hz=z+tx*o*side;
+      if(riverD(hx,hz)<42||occAt(hx,hz)||townE(hx,hz)<1.25)continue;
+      house(hx,hz,new THREE.Vector2(tz*side,-tx*side),rnd()<.6?'gable':'eave',R(8,11),R(10,15),R(5.5,7.5),{timber:rnd()<.3,smoke:rnd()<.12});}}
+}
+function farmhouse(x,z,big){
+  const gx=heightAt(x+10,z)-heightAt(x-10,z),gz=heightAt(x,z+10)-heightAt(x,z-10);
+  const rot=Math.atan2(gx,gz)+Math.PI/2+R(-.2,.2);// ridge along contour
+  const w=big?R(13,16):R(10,12),d=big?R(20,26):R(14,18);
+  const wall=srgb(pick(['#7b5c40','#6f5038','#8a6a4a','#e3d7bd'])),top=addBox({x,z,rot,w,d,h:big?5.5:5,col:wall,win:1});
+  addRoof('hip',{x,z,y:top,rot,w:w+3.2,d:d+2.4,h:big?12:9,col:tint(pick(THATCH),R(.9,1.1))});
+  SMOKE_SRC.push([x,top+9,z]);
+  const sx=x+Math.cos(rot)*(w*1.1),sz=z-Math.sin(rot)*(w*1.1);const t2=addBox({x:sx,z:sz,rot,w:4.5,d:5,h:3,col:srgb('#6c5038'),win:0});addRoof('gable',{x:sx,z:sz,y:t2,rot,w:5.5,d:6,h:3,col:pick(THATCH)});
+}
+function buildVillages(){
+  housesAlong(westRoad,30,330,17,14);housesAlong(eastRoad,30,300,17,14);housesAlong(stiftRoad,40,120,18,12);
+  // Buchholz & Kollnau along the road, with a small church
+  for(const v of VILLAGES.slice(0,2)){
+    const road=v.n==='Buchholz'?westRoad:eastRoad;
+    let best=0,bd=1e9;road.forEach((p,i)=>{const d=Math.hypot(p[0]-v.x,p[1]-v.z);if(d<bd){bd=d;best=i;}});
+    const sub=road.slice(Math.max(0,best-4),best+5);housesAlong(sub,0,600,16,15);
+    const p=road[best],q=road[Math.min(best+1,road.length-1)];const tx=q[0]-p[0],tz=q[1]-p[1],l=Math.hypot(tx,tz)||1;
+    const cx=p[0]-tz/l*40,cz=p[1]+tx/l*40,rot=Math.atan2(tx/l,tz/l);const white=srgb('#ece5d4');
+    let t=addBox({x:cx,z:cz,rot,w:9,d:20,h:8,col:white,win:2});addRoof('gable',{x:cx,z:cz,y:t,rot,w:10,d:21,h:7,col:srgb('#8e3f28'),wall:white});
+    const tx2=cx-tx/l*12,tz2=cz-tz/l*12;t=addBox({x:tx2,z:tz2,rot,w:6,d:6,h:19,col:white,win:2});BATCH.spire.push({x:tx2,y:t,z:tz2,rot:Math.PI/8,sx:4.2,sy:10,sz:4.2,col:srgb('#5a5f66'),wall:white});
+    for(let i=0;i<10;i++){const a=R(0,Math.PI*2),r=R(70,v.r*.9);const x=v.x+Math.cos(a)*r,z=v.z+Math.sin(a)*r;if(riverD(x,z)>50&&!occAt(x,z))farmhouse(x,z,false);}
+  }
+  for(let i=0;i<7;i++){const a=R(0,Math.PI*2),r=R(30,140);const x=SUGGEN[0]+Math.cos(a)*r,z=SUGGEN[1]+Math.sin(a)*r;if(!occAt(x,z))farmhouse(x,z,true);}
+  for(const f of FARMS) farmhouse(f.x,f.z,true);
+}
+function chooseFarms(){
+  const out=[];let tries=0;
+  while(out.length<34&&tries<6000){tries++;const a=R(0,Math.PI*2),r=R(1100,5300);const x=-500+Math.cos(a)*r,z=300+Math.sin(a)*r;
+    if(Math.abs(x)>HALF-300||Math.abs(z)>HALF-300)continue;
+    const h=heightAt(x,z),sl=slopeAt(x,z);if(h<330||h>760||sl>.27||riverD(x,z)<260)continue;
+    if(out.some(f=>Math.hypot(f.x-x,f.z-z)<420))continue;
+    if(VILLAGES.some(v=>Math.hypot(v.x-x,v.z-z)<v.r+150))continue;
+    out.push({x,z,r:R(150,230),field:rnd()<.6});}
+  // track to the nearest road vertex
+  const all=ROADS.flatMap(r=>r.p);
+  for(const f of out){let best=all[0],bd=1e18;for(const p of all){const d=(p[0]-f.x)**2+(p[1]-f.z)**2;if(d<bd){bd=d;best=p;}}
+    const tr=[[f.x,f.z]];const n=8;for(let k=1;k<=n;k++){const t=k/n,w=Math.sin(t*Math.PI)*60*(hash2(k,f.x|0)-.5);const dx=best[0]-f.x,dz=best[1]-f.z,l=Math.hypot(dx,dz);
+      tr.push([f.x+dx*t-dz/l*w,f.z+dz*t+dx/l*w]);}f.track=tr;}
+  return out;
+}
+
+/* =====================================================================
+   8. Materials with injected detail
+   ===================================================================== */
+function wallMaterial(){
+  const m=new THREE.MeshStandardMaterial({roughness:.92,metalness:0});
+  m.onBeforeCompile=sh=>{
+    sh.vertexShader=sh.vertexShader.replace('#include <common>',`#include <common>
+      attribute vec3 aInfo;varying vec3 vLoc;varying vec3 vScl;varying vec3 vN0;varying vec3 vInfo;`)
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+      vLoc=position;vN0=normal;vInfo=aInfo;
+      #ifdef USE_INSTANCING
+      vScl=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+      #else
+      vScl=vec3(1.);
+      #endif`);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+      varying vec3 vLoc;varying vec3 vScl;varying vec3 vN0;varying vec3 vInfo;`)
+      .replace('#include <color_fragment>',`#include <color_fragment>
+      {
+        vec3 Lm=vLoc*vScl; float vert=Lm.y-vInfo.y;
+        if(abs(vN0.y)<.5){
+          bool xf=abs(vN0.x)>.5; float hor=xf?Lm.z:Lm.x; float hw=(xf?vScl.z:vScl.x)*.5; float top=vScl.y-vInfo.y;
+          if(length(vN0.xz)>.99 && abs(vN0.x)>.05 && abs(vN0.z)>.05){ hor=atan(vLoc.z,vLoc.x)*vScl.x; hw=99.; }
+          diffuseColor.rgb*=mix(.7,1.,smoothstep(-.6,2.6,vert));
+          if(vInfo.z>.5){
+            float fx=fract(hor/2.4+.5),fy=fract(vert/2.9),fl=floor(vert/2.9);
+            float win=step(.36,fx)*step(fx,.64)*step(.36,fy)*step(fy,.8);
+            win*=step(abs(hor),hw-.9)*step(.5,vert)*step(vert,top-1.);
+            if(vInfo.z>1.5) win*=step(.5,fl)*step(.55,fract(hor*.173+fl*.37));
+            if(vInfo.x>.5){
+              float post=step(fract(hor/1.25+.5),.085);float beam=step(fy,.07)*step(.5,fl);float corner=step(hw-.28,abs(hor));
+              diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.10,.065,.04),max(max(post,beam),corner)*step(2.9,vert)*step(vert,top-.05));
+            }
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.03,.028,.026),win*.92);
+          }
+        }
+      }`);
+  };
+  return m;
+}
+function roofMaterial(){
+  const m=new THREE.MeshStandardMaterial({roughness:.82,metalness:0,side:THREE.DoubleSide});
+  m.onBeforeCompile=sh=>{
+    sh.vertexShader=sh.vertexShader.replace('#include <common>',`#include <common>
+      attribute float aGable;attribute vec3 aWall;varying float vG;varying vec3 vWall;varying vec3 vL;varying vec3 vS;varying vec3 vWP;`)
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+      vG=aGable;vWall=aWall;vL=position;
+      #ifdef USE_INSTANCING
+      vS=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+      vWP=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
+      #else
+      vS=vec3(1.);vWP=(modelMatrix*vec4(position,1.)).xyz;
+      #endif`);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+      varying float vG;varying vec3 vWall;varying vec3 vL;varying vec3 vS;varying vec3 vWP;
+      float rh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}`)
+      .replace('#include <color_fragment>',`#include <color_fragment>
+      if(vG>.5){diffuseColor.rgb=vWall;}
+      else{
+        float c=fract(vL.y*vS.y/.36);
+        diffuseColor.rgb*=.78+.22*smoothstep(0.,.4,c);
+        diffuseColor.rgb*=.86+.24*rh(floor(vWP.xz*.7)+floor(vL.y*vS.y/.36));
+        diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.75,.8,.7),smoothstep(.55,.95,rh(floor(vWP.xz*.12)))*.5);
+      }`);
+  };
+  return m;
+}
+function buildInstanced(list,geo,mat,{wallAttr=false,roofAttr=false,cast=true}={}){
+  if(!list.length)return null;
+  const g=geo.clone();const im=new THREE.InstancedMesh(g,mat,list.length);
+  const M=new THREE.Matrix4(),Qt=new THREE.Quaternion(),S=new THREE.Vector3(),P=new THREE.Vector3(),Y=new THREE.Vector3(0,1,0);
+  const info=new Float32Array(list.length*3),wall=new Float32Array(list.length*3);
+  list.forEach((b,i)=>{Qt.setFromAxisAngle(Y,b.rot);P.set(b.x,b.y,b.z);S.set(b.sx,b.sy,b.sz);M.compose(P,Qt,S);im.setMatrixAt(i,M);im.setColorAt(i,b.col);
+    if(b.info)info.set(b.info,i*3);if(b.wall)wall.set([b.wall.r,b.wall.g,b.wall.b],i*3);});
+  if(wallAttr)g.setAttribute('aInfo',new THREE.InstancedBufferAttribute(info,3));
+  if(roofAttr)g.setAttribute('aWall',new THREE.InstancedBufferAttribute(wall,3));
+  im.castShadow=cast;im.receiveShadow=true;im.frustumCulled=false;return im;
+}
+
+/* =====================================================================
+   9. Main build
+   ===================================================================== */
+const POI=[]; let waterNormal, wheels=[], smoke=[];
+async function build(){
+  setLoad(.02,'Computing terrain from the Elz valley model…');await tick();
+  const tmp={};
+  for(let iz=0;iz<NV;iz++){const z=-HALF+iz*STEP;for(let ix=0;ix<NV;ix++){const x=-HALF+ix*STEP;const i=iz*NV+ix;HG[i]=rawHeight(x,z,tmp);RD[i]=tmp.d;}
+    if(iz%40===0){setLoad(.02+.2*iz/NV);await tick();}}
+  for(let iz=0;iz<NV;iz++)for(let ix=0;ix<NV;ix++){const i=iz*NV+ix;const a=HG[iz*NV+Math.min(ix+1,N)]-HG[iz*NV+Math.max(ix-1,0)],b=HG[Math.min(iz+1,N)*NV+ix]-HG[Math.max(iz-1,0)*NV+ix];SL[i]=Math.hypot(a,b)/(2*STEP);}
+
+  setLoad(.24,'Laying out town, wall, roads and farms…');await tick();
+  FARMS=chooseFarms();
+  for(const r of ROADS)for(let i=0;i<r.p.length-1;i++){const a=r.p[i],b=r.p[i+1],l=Math.hypot(b[0]-a[0],b[1]-a[1]);for(let s=0;s<l;s+=4)occMark(lerp(a[0],b[0],s/l),lerp(a[1],b[1],s/l),r.w*.7);}
+  for(const p of CANALD)occMark(p.x,p.z,5);
+  buildTown();buildCastle();buildStift();buildVillages();
+
+  // Ground textures (outer = whole map, inner = detailed core)
+  const IC=[-150,250],IH=2300;
+  const cvO=await bakeGround(1024,0,0,HALF,'Painting the land: fields, meadows, forest (1/2)…',.26,.40);
+  const cvI=await bakeGround(Q.inner,IC[0],IC[1],IH,'Painting the land around the town (2/2)…',.40,.70);
+  setLoad(.71,'Building terrain mesh…');await tick();
+  const aniso=renderer.capabilities.getMaxAnisotropy();
+  const mkTex=(cv,rep)=>{const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=aniso;if(rep){t.wrapS=t.wrapT=THREE.RepeatWrapping;}return t;};
+  const texO=mkTex(cvO),texI=mkTex(cvI);
+  const texD=mkTex(tileNoiseCanvas(256,8,4),true);texD.colorSpace=THREE.NoColorSpace;
+  const texC=mkTex(tileNoiseCanvas(256,4,5),true);texC.colorSpace=THREE.NoColorSpace;
+
+  const tg=new THREE.PlaneGeometry(L,L,N,N).rotateX(-Math.PI/2);
+  const pos=tg.attributes.position;for(let i=0;i<pos.count;i++)pos.setY(i,HG[i]);tg.computeVertexNormals();
+  const tm=new THREE.MeshStandardMaterial({roughness:.96,metalness:0});
+  tm.onBeforeCompile=sh=>{
+    Object.assign(sh.uniforms,{tO:{value:texO},tI:{value:texI},tD:{value:texD},tC:{value:texC},uTime:U.time,uIn:{value:new THREE.Vector3(IC[0],IC[1],IH)}});
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;').replace('#include <project_vertex>','#include <project_vertex>\nvWP=(modelMatrix*vec4(transformed,1.)).xyz;');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+      varying vec3 vWP;uniform sampler2D tO,tI,tD,tC;uniform float uTime;uniform vec3 uIn;`)
+      .replace('#include <map_fragment>',`
+      vec2 uo=vec2((vWP.x+${HALF.toFixed(1)})/${L.toFixed(1)},1.-(vWP.z+${HALF.toFixed(1)})/${L.toFixed(1)});
+      vec3 cO=texture2D(tO,uo).rgb;
+      vec2 ui=vec2((vWP.x-uIn.x+uIn.z)/(2.*uIn.z),1.-(vWP.z-uIn.y+uIn.z)/(2.*uIn.z));
+      vec3 cI=texture2D(tI,ui).rgb;
+      float e=min(min(ui.x,1.-ui.x),min(ui.y,1.-ui.y));
+      vec3 col=mix(cO,cI,smoothstep(0.,.05,e));
+      float dt=texture2D(tD,vWP.xz/31.).r*.55+texture2D(tD,vWP.xz/113.).r*.45;
+      col*=.78+.44*dt;
+      float cs=texture2D(tC,vWP.xz/5200.+uTime*vec2(.0021,.0008)).r;
+      col*=mix(.6,1.,smoothstep(.40,.58,cs));
+      diffuseColor.rgb*=col;`);
+  };
+  const terrain=new THREE.Mesh(tg,tm);terrain.receiveShadow=true;scene.add(terrain);
+
+  // Far ring: Black Forest to the east, Rhine plain and Kaiserstuhl to the west
+  {const RIN=4800,ROUT=36000,NR=46,NA=220;const P=[],C=[],I=[];
+    const farH=(x,z)=>{const bf=smooth(-9000,-2500,x-.2*z);const ks=Math.exp(-((x+19500)**2+(z+5200)**2)/(2*3600**2));
+      return 205+bf*(330+fbm(x/5200,z/5200,5)*820)+330*ks;};
+    for(let r=0;r<=NR;r++){const rad=RIN*Math.pow(ROUT/RIN,r/NR);for(let a=0;a<NA;a++){const q=a/NA*Math.PI*2;const x=Math.cos(q)*rad,z=Math.sin(q)*rad;
+      let h;const inside=Math.abs(x)<HALF-2&&Math.abs(z)<HALF-2;const e=Math.max(Math.abs(x),Math.abs(z))-HALF;
+      const edge=heightAt(clamp(x,-HALF,HALF),clamp(z,-HALF,HALF))-28;h=inside?heightAt(x,z)-28:lerp(edge,farH(x,z),smooth(0,3500,e));
+      P.push(x,h,z);const fo=smooth(320,520,h)*.8+.2*fbm(x/900,z/900,2);const g=[lerp(.16,.05,fo),lerp(.2,.08,fo),lerp(.09,.04,fo)];C.push(...g);}}
+    for(let r=0;r<NR;r++)for(let a=0;a<NA;a++){const i0=r*NA+a,i1=r*NA+(a+1)%NA,i2=(r+1)*NA+a,i3=(r+1)*NA+(a+1)%NA;I.push(i0,i2,i1,i1,i2,i3);}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('color',new THREE.Float32BufferAttribute(C,3));g.setIndex(I);g.computeVertexNormals();
+    scene.add(new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1})));}
+
+  // Water
+  setLoad(.74,'Elz, mill race and water wheels…');await tick();
+  waterNormal=new THREE.CanvasTexture(normalMapCanvas(256,6));waterNormal.wrapS=waterNormal.wrapT=THREE.RepeatWrapping;
+  const wmat=new THREE.MeshStandardMaterial({color:srgb('#6a8c90'),roughness:.08,metalness:0,normalMap:waterNormal,normalScale:new THREE.Vector2(.55,.55),envMapIntensity:1.25,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+  const ribbon=(P,hw,yf)=>{const V=[],UV=[],I=[];let acc=0;
+    for(let i=0;i<P.length;i++){const p=P[i],q=P[Math.min(i+1,P.length-1)],o=P[Math.max(i-1,0)];let tx=q.x-o.x,tz=q.z-o.z;const l=Math.hypot(tx,tz)||1;tx/=l;tz/=l;
+      if(i>0)acc+=Math.hypot(p.x-P[i-1].x,p.z-P[i-1].z);const y=yf(p);V.push(p.x-tz*hw,y,p.z+tx*hw,p.x+tz*hw,y,p.z-tx*hw);UV.push(0,acc/14,hw/7,acc/14);
+      if(i<P.length-1){const k=i*2;I.push(k,k+1,k+2,k+1,k+3,k+2);}}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(V,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(UV,2));g.setIndex(I);g.computeVertexNormals();
+    const m=new THREE.Mesh(g,wmat);m.receiveShadow=true;return m;};
+  scene.add(ribbon(RIVER,24,p=>p.f-.6));
+  scene.add(ribbon(CANALD,3.2,p=>heightAt(p.x,p.z)+.25));
+
+  // Mills with turning wheels on the canal
+  const wheelMat=new THREE.MeshStandardMaterial({color:srgb('#4b3626'),roughness:.9});
+  for(const frac of[.16,.3,.52,.7]){
+    const i=Math.floor(frac*(CANALD.length-2)),p=CANALD[i],q=CANALD[i+1];const tx=q.x-p.x,tz=q.z-p.z,l=Math.hypot(tx,tz);const nx=-tz/l,nz=tx/l;
+    const side=(nx*NRM.x+nz*NRM.y)>0?1:-1;const hx=p.x+nx*side*11,hz=p.z+nz*side*11;
+    house(hx,hz,new THREE.Vector2(-nx*side,-nz*side),'eave',9,13,6,{timber:true,smoke:true});
+    const wg=new THREE.Group();const inner=new THREE.Group();
+    const rim=new THREE.TorusGeometry(2.7,.13,6,28);for(const o of[-.65,.65]){const m=new THREE.Mesh(rim,wheelMat);m.rotation.y=Math.PI/2;m.position.x=o;inner.add(m);}
+    for(let k=0;k<12;k++){const a=k/12*Math.PI*2;const pd=new THREE.Mesh(new THREE.BoxGeometry(1.5,.08,.7),wheelMat);pd.position.set(0,Math.cos(a)*2.75,Math.sin(a)*2.75);pd.rotation.x=-a;inner.add(pd);
+      if(k%3===0){const sp=new THREE.Mesh(new THREE.BoxGeometry(.14,5.4,.14),wheelMat);sp.rotation.x=a;inner.add(sp);}}
+    inner.children.forEach(c=>c.castShadow=true);wg.add(inner);
+    wg.position.set(p.x+nx*side*4.6,heightAt(p.x,p.z)+1.8,p.z+nz*side*4.6);wg.rotation.y=Math.atan2(nx,nz)+Math.PI/2;scene.add(wg);wheels.push(inner);
+  }
+  // Bridge
+  {const rot=Math.atan2(brNrm.x,brNrm.y);const y=BR.f+2.6;const stone=srgb('#b2a994');
+    BATCH.box.push({x:BR.x,y:y,z:BR.z,rot,sx:6.4,sy:1.4,sz:70,col:stone,info:[0,0,0]});
+    for(const o of[-3.1,3.1]){const c=Math.cos(rot),s=Math.sin(rot);BATCH.box.push({x:BR.x+o*c,y:y+1.4,z:BR.z-o*s,rot,sx:.5,sy:1,sz:70,col:stone,info:[0,0,0]});}
+    for(const o of[-16,0,16]){BATCH.box.push({x:BR.x+brNrm.x*o,y:BR.f-4,z:BR.z+brNrm.y*o,rot,sx:5,sy:6.6,sz:3.4,col:stone,info:[0,0,0]});}}
+
+  // Instanced buildings
+  setLoad(.78,'Raising '+BATCH.box.length+' walls and roofs…');await tick();
+  const wM=wallMaterial(),rM=roofMaterial();
+  const add=o=>o&&scene.add(o);
+  add(buildInstanced(BATCH.box,unitBox,wM,{wallAttr:true}));
+  add(buildInstanced(BATCH.cyl,GEO.cyl,wM,{wallAttr:true}));
+  for(const k of['gable','hip','pyr','cone','spire'])add(buildInstanced(BATCH[k],GEO[k],rM,{roofAttr:true}));
+
+  // Trees
+  setLoad(.82,'Planting forest, orchards and hedgerows…');await tick();
+  buildTrees();
+
+  // Smoke
+  const sc=document.createElement('canvas');sc.width=sc.height=64;const sx=sc.getContext('2d');const gr=sx.createRadialGradient(32,32,0,32,32,32);gr.addColorStop(0,'rgba(255,255,255,.9)');gr.addColorStop(1,'rgba(255,255,255,0)');sx.fillStyle=gr;sx.fillRect(0,0,64,64);
+  const smTex=new THREE.CanvasTexture(sc);
+  for(const s of SMOKE_SRC.slice(0,60)){for(let k=0;k<6;k++){const m=new THREE.SpriteMaterial({map:smTex,color:0xcfcac2,transparent:true,depthWrite:false,opacity:0});const sp=new THREE.Sprite(m);sp.userData={src:s,ph:k/6+rnd()*.05,sp:R(.05,.08)};scene.add(sp);smoke.push(sp);}}
+
+  // POIs
+  const at=(x,z,dy)=>new THREE.Vector3(x,heightAt(x,z)+dy,z);
+  const mk=fromTown(10,0);const mill=CANALD[Math.floor(CANALD.length*.4)];
+  POI.push({n:'Waldkirch',s:'Stadt · town',p:at(...fromTown(-120,-30),58)},{n:'Marktplatz',s:'Lange Straße',p:at(mk[0],mk[1],24)},
+    {n:'Kastelburg',s:'13th c. · 372 m',p:at(CASTLE[0],CASTLE[1],52)},{n:'St. Margarethen',s:'Stift · c. 918',p:at(STIFT[0],STIFT[1],66)},
+    {n:'Elz',s:'river',p:at(RIVER[300].x,RIVER[300].z,10)},{n:'Schleifmühlen',s:'grinding mills',p:at(mill.x,mill.z,22)},
+    {n:'Kollnau',s:'village',p:at(KOLLNAU[0],KOLLNAU[1],40)},{n:'Buchholz',s:'village',p:at(BUCHHOLZ[0],BUCHHOLZ[1],40)},
+    {n:'Suggental',s:'silver-mining valley',p:at(SUGGEN[0],SUGGEN[1],40)},{n:'Kandel',s:'1241 m',p:at(KANDEL[0],KANDEL[1],60)});
+  const box=$('#labels');for(const p of POI){const d=document.createElement('div');d.className='lbl';d.innerHTML=`<b>${p.n}</b><small>${p.s}</small>`;box.appendChild(d);p.el=d;}
+
+  // Environment light from the sky
+  const pm=new THREE.PMREMGenerator(renderer);const es=new THREE.Scene();es.add(makeSky(100));
+  scene.environment=pm.fromScene(es,0,.1,1000).texture;scene.environmentIntensity=0.6;
+  drawPlanBase();
+}
+
+function buildTrees(){
+  const con=mergeGeometries([
+    new THREE.ConeGeometry(1,.62,7).translate(0,.5,0),new THREE.ConeGeometry(.74,.5,7).translate(0,.78,0),new THREE.ConeGeometry(.45,.34,7).translate(0,1.0,0),
+    new THREE.CylinderGeometry(.08,.1,.3,5).translate(0,.15,0)].map(g=>g.toNonIndexed()));
+  const dec=mergeGeometries([new THREE.IcosahedronGeometry(1,1).scale(1,.42,1).translate(0,.64,0),new THREE.CylinderGeometry(.09,.13,.5,5).translate(0,.25,0)].map(g=>{g=g.toNonIndexed();g.deleteAttribute('uv');return g;}));
+  con.deleteAttribute('uv');
+  const mat=new THREE.MeshStandardMaterial({roughness:.95,flatShading:true});
+  const C=[],D=[];
+  const push=(arr,x,z,h,r,col)=>arr.push([x,heightAt(x,z)-.6,z,h,r,col]);
+  const capC=Q.trees*.6,capD=Q.trees*.4;let tries=0;
+  while((C.length<capC||D.length<capD)&&tries<Q.trees*7){tries++;
+    let x,z,inner=rnd()<.72;
+    if(inner){const a=R(0,Math.PI*2),r=Math.sqrt(rnd())*3300;x=-300+Math.cos(a)*r;z=250+Math.sin(a)*r;}else{x=R(-HALF+20,HALF-20);z=R(-HALF+20,HALF-20);}
+    if(occAt(x,z))continue;
+    const lu=landuse(x,z);
+    if(lu===LU.FOREST){if(!inner&&rnd()<.25)continue;const h=heightAt(x,z);const conifer=rnd()<lerp(.35,.85,smooth(330,650,h));
+      if(conifer&&C.length<capC)push(C,x,z,R(17,30),R(3.2,4.6),new THREE.Color().setHSL(R(.28,.36),R(.35,.5),R(.022,.04)));
+      else if(D.length<capD)push(D,x,z,R(15,24),R(5,7.5),new THREE.Color().setHSL(R(.2,.27),R(.4,.55),R(.035,.06)));
+      continue;}
+    if(D.length>=capD)continue;
+    const orchard=()=>push(D,x,z,R(7,10),R(3,4.2),new THREE.Color().setHSL(R(.19,.26),R(.4,.55),R(.045,.07)));
+    if(lu===LU.FIELD){const fi=fieldInfo(x,z);if(fi.edge<7&&rnd()<.4)push(D,x,z,R(11,18),R(4,6),new THREE.Color().setHSL(R(.2,.27),R(.4,.55),R(.04,.065)));else if(rnd()<.005)push(D,x,z,R(12,19),R(5,7),new THREE.Color().setHSL(.24,.45,.05));}
+    else if(lu===LU.PASTURE||lu===LU.MEADOW){if(rnd()<.045)orchard();}
+    else if(lu===LU.GARDEN||lu===LU.VILLAGE||lu===LU.STIFT){if(rnd()<.32)orchard();}
+    else if(lu===LU.BANK){if(rnd()<.55)push(D,x,z,R(11,17),R(4,6),new THREE.Color().setHSL(R(.18,.24),R(.3,.45),R(.04,.06)));}
+  }
+  const mkI=(geo,arr)=>{const im=new THREE.InstancedMesh(geo,mat,arr.length);const M=new THREE.Matrix4(),Qt=new THREE.Quaternion(),Y=new THREE.Vector3(0,1,0);
+    arr.forEach((t,i)=>{Qt.setFromAxisAngle(Y,rnd()*6.28);M.compose(new THREE.Vector3(t[0],t[1],t[2]),Qt,new THREE.Vector3(t[4],t[3],t[4]));im.setMatrixAt(i,M);im.setColorAt(i,t[5]);});
+    im.castShadow=true;im.frustumCulled=false;scene.add(im);};
+  mkI(con,C);mkI(dec,D);
+}
+
+/* =====================================================================
+   10. Plan (minimap) in the style of a 17th-century ink sketch
+   ===================================================================== */
+const PLAN={cx:-650,cz:380,half:3100};
+const planCv=$('#plan'),pctx=planCv.getContext('2d');let planBase;
+function drawPlanBase(){
+  const S=planCv.width,c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');
+  const W=(x,z)=>[(x-PLAN.cx+PLAN.half)/(2*PLAN.half)*S,(z-PLAN.cz+PLAN.half)/(2*PLAN.half)*S];
+  const im=g.createImageData(S,S);
+  for(let py=0;py<S;py++)for(let px=0;px<S;px++){const x=PLAN.cx-PLAN.half+(px+.5)/S*2*PLAN.half,z=PLAN.cz-PLAN.half+(py+.5)/S*2*PLAN.half;
+    const lu=landuse(x,z);const n=fbm(px/30,py/30,3);let c=[233,220,188];
+    if(lu===LU.FOREST)c=[176,178,128];else if(lu===LU.MEADOW||lu===LU.PASTURE)c=[222,214,176];else if(lu===LU.VINE)c=[205,186,150];else if(lu===LU.WATER||lu===LU.BANK)c=[150,182,190];
+    const sl=slopeAt(x,z);c=c.map(v=>v*(1-.35*Math.min(sl,.5))*(.93+.1*n));const o=(py*S+px)*4;im.data[o]=c[0];im.data[o+1]=c[1];im.data[o+2]=c[2];im.data[o+3]=255;}
+  g.putImageData(im,0,0);
+  const line=(P,w,col,dash)=>{g.beginPath();P.forEach((p,i)=>{const q=W(p[0]??p.x,p[1]??p.z);i?g.lineTo(...q):g.moveTo(...q);});g.lineWidth=w;g.strokeStyle=col;g.setLineDash(dash||[]);g.lineJoin='round';g.stroke();g.setLineDash([]);};
+  // forest glyphs
+  g.fillStyle='rgba(70,82,40,.55)';for(let i=0;i<1600;i++){const x=PLAN.cx+R(-1,1)*PLAN.half,z=PLAN.cz+R(-1,1)*PLAN.half;if(landuse(x,z)===LU.FOREST){const[a,b]=W(x,z);g.beginPath();g.moveTo(a,b-4);g.lineTo(a-2.5,b+2);g.lineTo(a+2.5,b+2);g.fill();}}
+  line(RIVER,7,'rgba(84,128,150,.85)');line(RIVER,2.5,'rgba(190,215,220,.9)');line(CANAL,2,'rgba(84,128,150,.9)');
+  for(const r of ROADS)line(r.p,1.6,'rgba(110,74,40,.9)',[4,3]);for(const f of FARMS)line(f.track,.8,'rgba(110,74,40,.6)',[2,3]);
+  g.fillStyle='rgba(158,70,44,.9)';for(const b of BATCH.box){if(b.sx<3||b.sz<3)continue;const[a,c2]=W(b.x,b.z);g.fillRect(a-1.1,c2-1.1,2.2,2.2);}
+  line([...WALL,WALL[0]],2.4,'rgba(80,44,24,.95)');
+  g.fillStyle='#5a3a20';g.font='italic 17px "IM Fell English", Georgia, serif';g.textAlign='center';
+  const lab=(t,x,z,dy=0,size)=>{const[a,b]=W(x,z);if(size)g.font=`italic ${size}px "IM Fell English", Georgia, serif`;g.fillText(t,a,b+dy);};
+  lab('Waldkirch',0,-140,0,22);lab('Kastelburg',CASTLE[0],CASTLE[1]+70,0,15);lab('Buchholz',BUCHHOLZ[0],BUCHHOLZ[1]-90);lab('Kollnau',KOLLNAU[0]+40,KOLLNAU[1]-90);lab('Suggental',SUGGEN[0],SUGGEN[1]+110);
+  lab('Stift',STIFT[0]-40,STIFT[1]-70,0,14);lab('Die Eltz',-1700,560,0,15);
+  // compass + scale
+  g.strokeStyle='#5a3a20';g.lineWidth=1.4;const cx=S-40,cy=46;g.beginPath();g.moveTo(cx,cy-26);g.lineTo(cx-7,cy);g.lineTo(cx,cy-6);g.lineTo(cx+7,cy);g.closePath();g.stroke();g.font='bold 13px Georgia, serif';g.fillText('N',cx,cy+16);
+  const px1=S*1000/(2*PLAN.half);g.fillRect(20,S-26,px1,3);g.font='12px Georgia, serif';g.textAlign='left';g.fillText('1000 m',20,S-32);
+  g.strokeStyle='rgba(90,58,32,.7)';g.lineWidth=3;g.strokeRect(5,5,S-10,S-10);g.lineWidth=1;g.strokeRect(11,11,S-22,S-22);
+  planBase=c;
+}
+function drawPlan(cam,tgt){
+  if(!planBase)return;const S=planCv.width;pctx.drawImage(planBase,0,0);
+  const W=(x,z)=>[(x-PLAN.cx+PLAN.half)/(2*PLAN.half)*S,(z-PLAN.cz+PLAN.half)/(2*PLAN.half)*S];
+  const[a,b]=W(cam.x,cam.z);const[c,d]=W(tgt.x,tgt.z);const ang=Math.atan2(d-b,c-a);
+  pctx.save();pctx.translate(clamp(a,8,S-8),clamp(b,8,S-8));pctx.rotate(ang);pctx.fillStyle='rgba(178,64,38,.28)';pctx.beginPath();pctx.moveTo(0,0);pctx.arc(0,0,60,-.38,.38);pctx.closePath();pctx.fill();
+  pctx.fillStyle='#a8341c';pctx.beginPath();pctx.moveTo(9,0);pctx.lineTo(-6,-6);pctx.lineTo(-3,0);pctx.lineTo(-6,6);pctx.closePath();pctx.fill();pctx.restore();
+}
+
+/* =====================================================================
+   11. Film: shots, captions, camera
+   ===================================================================== */
+let SHOTS=[];
+function buildShots(){
+  const g=(x,z,dy)=>[x,heightAt(x,z)+dy,z];
+  const orbit=(cx,cy,cz,r,h,a0,a1,n=7)=>Array.from({length:n},(_,i)=>{const a=lerp(a0,a1,i/(n-1));return[cx+Math.cos(a)*r,cy+h,cz+Math.sin(a)*r];});
+  const tw=(u,v,dy)=>{const[x,z]=fromTown(u,v);return[x,TOWN_Y+dy,z];};
+  const cy=372;
+  SHOTS=[
+    {k:'Kapitel I · Überblick',t:'Waldkirch, 1630',dur:16,
+     p:'A small walled town where the Elz leaves the Black Forest for the Rhine plain. It belongs to Further Austria (Vorderösterreich) under the Habsburgs. The Thirty Years’ War has not reached the Breisgau yet; Swedish troops arrive from 1632.',
+     geo:[fmtLL(0,0),'≈ 266 m a.s.l.','Elztal · Breisgau'],
+     cam:[g(1800,1000,330),g(1540,820,300),g(1280,660,270)],look:[[-150,262,-10],[-230,262,-40],[-320,264,-50]]},
+    {k:'Kapitel II · Burg',t:'Kastelburg',dur:13,
+     p:'Built in the 13th century by the lords of Schwarzenberg on a spur of the Kandel massif, watching the valley road. In 1630 it still stands. It was destroyed in 1634, during the war, and has been a ruin ever since.',
+     geo:[fmtLL(...CASTLE),'≈ 372 m a.s.l.','~105 m above the town'],
+     cam:orbit(CASTLE[0],cy,CASTLE[1],230,95,-0.35*Math.PI,-0.95*Math.PI),look:Array(3).fill([CASTLE[0],cy+12,CASTLE[1]])},
+    {k:'Kapitel III · Stadt',t:'Lange Straße & Marktplatz',dur:15,
+     p:'The town grew along one wide market street between two gates, with back lanes behind the plots. Waldkirch received town rights in 1300 from the lords of Schwarzenberg. Houses here are placed procedurally on typical narrow, deep plots.',
+     geo:[fmtLL(...fromTown(10,0)),'Wall ≈ 1.2 km round','3 gates (model)'],
+     cam:[tw(430,-30,95),tw(250,-6,52),tw(60,-2,40),tw(-120,0,36)],look:[tw(150,0,4),tw(-20,0,6),tw(-200,0,6),tw(-360,10,6)]},
+    {k:'Kapitel IV · Stift',t:'Stift St. Margarethen',dur:13,
+     p:'Founded around 918 by Duke Burchard I of Swabia as a house of noble canonesses, and turned into a college of canons in 1437. The church shown is the medieval predecessor. Today’s Baroque church dates from 1732–34.',
+     geo:[fmtLL(...STIFT),'Precinct outside the wall','founded c. 918'],
+     cam:orbit(STIFT[0],TOWN_Y,STIFT[1],190,70,0.15*Math.PI,0.62*Math.PI),look:Array(3).fill([STIFT[0],TOWN_Y+16,STIFT[1]])},
+    {k:'Kapitel V · Wasser',t:'Elz & Schleifmühlen',dur:13,
+     p:'A mill race taps the Elz above the town and drives grain mills and the grinding mills of the gem and rock-crystal polishers. From the 16th century this was Waldkirch’s specialty trade, shared with Freiburg.',
+     geo:['Elz ≈ 15–20 m wide','Gewerbekanal (model)','Wheels turn in real time'],
+     cam:[tw(330,300,48),tw(120,300,40),tw(-110,295,40),tw(-320,280,46)],look:[tw(260,130,2),tw(60,130,2),tw(-170,130,2),tw(-380,110,2)]},
+    {k:'Kapitel VI · Tal',t:'Das Elztal',dur:17,
+     p:'Strip fields (Gewannflur) on the valley floor, irrigated meadows (Wässerwiesen) along the river, vineyards on south-facing slopes, and forest up to the Kandel (1241 m). Buchholz lies downstream on the road to Freiburg.',
+     geo:[fmtLL(...BUCHHOLZ)+' (Buchholz)','Kandel 1241 m','Freiburg ≈ 15 km SW'],
+     cam:[[-700,430,160],g(-2100,1380,380),g(-3500,1500,520),g(-4100,950,640)],look:[[-2975,252,746],[-1600,262,520],[0,266,40],[700,330,200]]},
+  ];
+  for(const s of SHOTS){s.cc=new THREE.CatmullRomCurve3(s.cam.map(p=>new THREE.Vector3(...p)));s.lc=new THREE.CatmullRomCurve3(s.look.map(p=>new THREE.Vector3(...p)));}
+  const tl=$('#tl');SHOTS.forEach((s,i)=>{const b=document.createElement('button');b.style.flexGrow=s.dur;b.innerHTML=`<i></i><span>${['I','II','III','IV','V','VI'][i]} · ${s.t}</span>`;b.setAttribute('aria-label','Play chapter '+s.t);b.onclick=()=>{filmT=SHOTS.slice(0,i).reduce((a,q)=>a+q.dur,0)+.01;setMode('film');};tl.appendChild(b);s.btn=b;});
+}
+const TOTAL=()=>SHOTS.reduce((a,s)=>a+s.dur,0);
+let filmT=0,playing=true,mode='film',curShot=-1;
+const camTgt=new THREE.Vector3();
+function shotAt(T){let acc=0;for(let i=0;i<SHOTS.length;i++){if(T<acc+SHOTS[i].dur)return[i,T-acc];acc+=SHOTS[i].dur;}return[SHOTS.length-1,SHOTS[SHOTS.length-1].dur];}
+function showCaption(i){const s=SHOTS[i],cap=$('#cap');cap.classList.add('hide');
+  setTimeout(()=>{$('#capK').textContent=s.k;$('#capH').textContent=s.t;$('#capP').textContent=s.p;$('#capG').innerHTML=s.geo.map(g=>`<span>${g}</span>`).join('');cap.classList.remove('hide');},420);
+  SHOTS.forEach((q,j)=>q.btn.classList.toggle('on',j===i));}
+const ease=t=>t*t*(3-2*t)*.35+t*.65;
+
+/* =====================================================================
+   12. Controls, post-processing, loop
+   ===================================================================== */
+const controls=new OrbitControls(camera,renderer.domElement);controls.enabled=false;controls.enableDamping=true;controls.maxPolarAngle=Math.PI*.49;controls.minDistance=25;controls.maxDistance=9000;
+function setMode(m){mode=m;document.body.classList.toggle('free',m==='free');$('#bFree').setAttribute('aria-pressed',m==='free');controls.enabled=m==='free';
+  if(m==='free'){controls.target.copy(camTgt);$('#fade').style.opacity=0;$('#cap').classList.add('hide');}else{curShot=-1;playing=true;updPlay();}}
+function updPlay(){$('#play').textContent=playing?'❚❚':'▶';$('#play').setAttribute('aria-label',playing?'Pause':'Play');}
+$('#play').onclick=()=>{if(mode==='free')setMode('film');else{playing=!playing;updPlay();}};
+$('#bFree').onclick=()=>setMode(mode==='free'?'film':'free');
+$('#bLbl').onclick=e=>{const on=document.body.classList.toggle('nolabels');e.currentTarget.setAttribute('aria-pressed',!on);};
+$('#bPlan').onclick=e=>{const w=$('#planWrap');w.hidden=!w.hidden;e.currentTarget.setAttribute('aria-pressed',!w.hidden);};
+if(isSmall){$('#planWrap').hidden=true;$('#bPlan').setAttribute('aria-pressed','false');}
+addEventListener('keydown',e=>{if(e.key===' '&&e.target===document.body){e.preventDefault();$('#play').click();}if(e.key==='f')$('#bFree').click();});
+
+// Recording only where downloads are possible (opened as a local/standalone file)
+let rec=null;
+if(window.self===window.top&&'MediaRecorder' in window){const b=$('#bRec');b.hidden=false;b.onclick=()=>{
+  if(rec){rec.stop();return;}
+  const st=renderer.domElement.captureStream(30);const mime=MediaRecorder.isTypeSupported('video/webm;codecs=vp9')?'video/webm;codecs=vp9':'video/webm';
+  const chunks=[];rec=new MediaRecorder(st,{mimeType:mime,videoBitsPerSecond:16e6});rec.ondataavailable=e=>chunks.push(e.data);
+  rec.onstop=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type:'video/webm'}));a.download='waldkirch-1630.webm';a.click();rec=null;b.setAttribute('aria-pressed','false');b.textContent='Record .webm';};
+  filmT=0;curShot=-1;setMode('film');rec.start();b.setAttribute('aria-pressed','true');b.textContent='Stop recording';};}
+
+const rt=new THREE.WebGLRenderTarget(innerWidth*Q.pr,innerHeight*Q.pr,{type:THREE.HalfFloatType,samples:4});
+const composer=new EffectComposer(renderer,rt);composer.setPixelRatio(Q.pr);composer.setSize(innerWidth,innerHeight);
+composer.addPass(new RenderPass(scene,camera));
+const bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),.18,.55,.92);composer.addPass(bloom);
+composer.addPass(new OutputPass());
+const grade=new ShaderPass({uniforms:{tDiffuse:{value:null},uTime:{value:0},uAsp:{value:innerWidth/innerHeight}},
+  vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`uniform sampler2D tDiffuse;uniform float uTime;uniform float uAsp;varying vec2 vUv;
+   float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233))+uTime*7.)*43758.5453);}
+   void main(){vec3 c=texture2D(tDiffuse,vUv).rgb;
+     float l=dot(c,vec3(.299,.587,.114));c=mix(vec3(l),c,1.06);
+     c=mix(c,c*vec3(1.04,1.0,.94),.6);c=pow(c,vec3(.98));
+     vec2 q=(vUv-.5)*vec2(uAsp,1.);c*=1.-.32*smoothstep(.45,1.15,length(q));
+     c+=(h(vUv)-.5)*.022;gl_FragColor=vec4(c,1.);}`});
+composer.addPass(grade);
+
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);composer.setSize(innerWidth,innerHeight);grade.uniforms.uAsp.value=innerWidth/innerHeight;});
+
+// Geo readout under the cursor (free mode)
+const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();let hoverInfo='';
+renderer.domElement.addEventListener('pointermove',e=>{if(mode!=='free')return;mouse.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(mouse,camera);
+  const o=ray.ray.origin,d=ray.ray.direction;let t=0,hit=null;for(let i=0;i<600&&t<20000;i++){const step=Math.max(2,t*.01);t+=step;const x=o.x+d.x*t,y=o.y+d.y*t,z=o.z+d.z*t;
+    if(Math.abs(x)>HALF||Math.abs(z)>HALF)break;if(y<heightAt(x,z)){let a=t-step,b=t;for(let k=0;k<12;k++){const m=(a+b)/2;const yy=o.y+d.y*m;(yy<heightAt(o.x+d.x*m,o.z+d.z*m))?b=m:a=m;}hit=[o.x+d.x*b,o.z+d.z*b];break;}}
+  hoverInfo=hit?`${fmtLL(hit[0],hit[1])}<br>${heightAt(hit[0],hit[1]).toFixed(0)} m a.s.l. · ${LU_NAME[landuse(hit[0],hit[1])]}`:'';});
+
+const clock=new THREE.Clock();const vtmp=new THREE.Vector3();
+function frame(){
+  const dt=Math.min(clock.getDelta(),.1);const time=clock.elapsedTime;U.time.value=time;grade.uniforms.uTime.value=time;
+  if(mode==='film'){
+    if(playing)filmT+=dt;if(filmT>=TOTAL()){if(rec)rec.stop();filmT=0;}
+    const[i,lt]=shotAt(filmT);const s=SHOTS[i];if(i!==curShot){curShot=i;showCaption(i);}
+    const u=ease(clamp(lt/s.dur,0,1));s.cc.getPoint(u,camera.position);s.lc.getPoint(u,camTgt);
+    camera.position.x+=Math.sin(time*.7)*.6;camera.position.y+=Math.sin(time*.53)*.4;
+    const gy=heightAt(camera.position.x,camera.position.z)+25;if(camera.position.y<gy)camera.position.y=gy;
+    camera.lookAt(camTgt);
+    const f=Math.min(lt,s.dur-lt);$('#fade').style.opacity=clamp(1-f/.7,0,1).toFixed(3);
+    SHOTS.forEach((q,j)=>{q.btn.firstChild.style.width=(j<i?100:j===i?lt/s.dur*100:0)+'%';});
+    $('#geoTxt').innerHTML=`Kamera ${fmtLL(camera.position.x,camera.position.z)}<br>Höhe ${camera.position.y.toFixed(0)} m · Blick ${((Math.atan2(camTgt.x-camera.position.x,-(camTgt.z-camera.position.z))*180/Math.PI+360)%360).toFixed(0)}°`;
+  }else{
+    controls.update();const gy=heightAt(camera.position.x,camera.position.z)+8;if(camera.position.y<gy)camera.position.y=gy;camTgt.copy(controls.target);
+    $('#geoTxt').innerHTML=hoverInfo||'Drag to orbit · scroll to zoom · hover for coordinates';
+  }
+  sky.position.copy(camera.position);
+  // shadows follow the focus point
+  const fx=Math.round(camTgt.x/4)*4,fz=Math.round(camTgt.z/4)*4;sunLight.target.position.set(fx,heightAt(fx,fz),fz);sunLight.position.copy(sunLight.target.position).addScaledVector(SUN,3500);
+  waterNormal.offset.set(time*.012,-time*.03);
+  for(const w of wheels)w.rotation.x-=dt*.9;
+  for(const s of smoke){const t=((time*s.userData.sp+s.userData.ph)%1);const[x,y,z]=s.userData.src;s.position.set(x+t*14,y+t*26,z+t*6);s.scale.setScalar(2+t*9);s.material.opacity=Math.sin(t*Math.PI)*.13;}
+  // labels
+  const w=innerWidth,h=innerHeight;
+  const shown=[];
+  for(const p of POI.slice().sort((a,b)=>camera.position.distanceTo(a.p)-camera.position.distanceTo(b.p))){vtmp.copy(p.p).project(camera);const d=camera.position.distanceTo(p.p);
+    const sx=(vtmp.x*.5+.5)*w,sy=(-vtmp.y*.5+.5)*h;
+    let vis=vtmp.z<1&&Math.abs(vtmp.x)<1.0&&Math.abs(vtmp.y)<1.0&&d<9000&&!shown.some(q=>Math.abs(q[0]-sx)<130&&Math.abs(q[1]-sy)<44);
+    if(vis)shown.push([sx,sy]);
+    p.el.style.opacity=vis?clamp(1.3-d/7000,.3,1):0;if(vis)p.el.style.transform=`translate(${sx}px,${sy}px) translate(-50%,-100%)`;}
+  drawPlan(camera.position,camTgt);
+  composer.render();
+  requestAnimationFrame(frame);
+}
+
+(async()=>{
+  await build();buildShots();
+  setLoad(1,'Ready.');await tick();
+  camera.position.set(...SHOTS[0].cam[0]);camTgt.set(...SHOTS[0].look[0]);camera.lookAt(camTgt);
+  $('#load').classList.add('done');
+  frame();
+  window.__seek=t=>{filmT=t;curShot=-1;};window.__ready=true;
+})();
+</script>
